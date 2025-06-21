@@ -6,7 +6,7 @@ import json
 
 
 class CustomRewardManager:
-    """The custom reward manager."""
+    """The custom reward manager for medical intent classification."""
 
     def __init__(self, tokenizer, num_examine, compute_score=None, reward_fn_key="data_source") -> None:
         self.tokenizer = tokenizer
@@ -53,7 +53,7 @@ class CustomRewardManager:
 
             extra_info = data_item.non_tensor_batch.get("extra_info", None)
 
-            score = reward_func(
+            score = self.compute_score(
                 data_source=data_source,
                 solution_str=response_str,
                 ground_truth=ground_truth,
@@ -68,6 +68,8 @@ class CustomRewardManager:
             else:
                 reward = score
 
+            ## 计算出的分数只赋给当前轮的对话的最后一个有效token
+            # 因为计算的 score 通常是对整个生成的 sequences_str (prompt + response) 的一个整体评估
             reward_tensor[i, valid_response_length - 1] = reward
 
             if data_source not in already_print_data_sources:
@@ -93,17 +95,3 @@ class CustomRewardManager:
             return reward_tensor
 
 
-
-def reward_func(data_source, solution_str, ground_truth, extra_info=None):
-    # ground_truth = json.loads(ground_truth)
-    # max_score = 0
-    # cur_score = 0
-    # for key, value in ground_truth.items():
-    #     multiple = 2 if key == "diagnosis" else 1
-    #     if value is not None and isinstance(value, list):
-    #         max_score += len(value) * multiple
-    #         for match in value:
-    #             if match in solution_str:
-    #                 cur_score += 1 * multiple
-    # return cur_score / max_score
-    return len(ground_truth)/10

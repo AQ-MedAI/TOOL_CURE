@@ -1,0 +1,47 @@
+# 医疗意图分类训练配置
+data:
+  train_files: /ossfs/workspace/verl/data/intention/train.parquet
+  val_files: /ossfs/workspace/verl/data/intention/test.parquet
+  train_batch_size: 256  # 减小batch size以适应长序列
+  max_prompt_length: 2048  # 增加prompt长度以容纳59个意图选项
+  max_response_length: 128  # 减小response长度，因为只需要输出<INTENT>标签
+  data_source: medical_intent_dataset
+
+actor_rollout_ref:
+  model:
+    path: /ossfs/workspace/Qwen2.5-0.5B-Instruct
+  actor:
+    optim:
+      lr: 1e-6
+    ppo_mini_batch_size: 64  # 减小mini batch size
+    ppo_micro_batch_size_per_gpu: 4  # 减小micro batch size
+  rollout:
+    log_prob_micro_batch_size_per_gpu: 8
+    tensor_model_parallel_size: 1
+    gpu_memory_utilization: 0.7
+  ref:
+    log_prob_micro_batch_size_per_gpu: 4
+
+critic:
+  optim:
+    lr: 1e-5
+  model:
+    path: /ossfs/workspace/Qwen2.5-0.5B-Instruct
+  ppo_micro_batch_size_per_gpu: 4
+
+reward_model:
+  reward_manager: "custom"  # 使用自定义的CustomRewardManager
+
+algorithm:
+  kl_ctrl:
+    kl_coef: 0.001
+
+trainer:
+  logger: ['console']
+  val_before_train: false
+  default_hdfs_dir: null
+  n_gpus_per_node: 2
+  nnodes: 1
+  save_freq: 10
+  test_freq: 10
+  total_epochs: 15 
