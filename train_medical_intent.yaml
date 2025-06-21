@@ -5,6 +5,7 @@ data:
   train_batch_size: 256  # 减小batch size以适应长序列
   max_prompt_length: 2048  # 增加prompt长度以容纳59个意图选项
   max_response_length: 128  # 减小response长度，因为只需要输出<INTENT>标签
+  max_length: 8000  # 总序列长度限制，需要足够大以容纳长prompt
   data_source: medical_intent_dataset
 
 actor_rollout_ref:

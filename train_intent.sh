@@ -8,6 +8,7 @@ PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
  data.train_batch_size=256 \
  data.max_prompt_length=2048 \
  data.max_response_length=128 \
+ data.max_length=8000 \
  actor_rollout_ref.model.path=/ossfs/workspace/Qwen2.5-0.5B-Instruct \
  actor_rollout_ref.actor.optim.lr=1e-6 \
  actor_rollout_ref.actor.ppo_mini_batch_size=64 \
