@@ -1,14 +1,14 @@
 #!/bin/bash
-cd /ossfs/workspace/verl
-export PYTHONPATH=/ossfs/workspace/verl:$PYTHONPATH
+cd /Users/zhangjie/codespace/test
+export PYTHONPATH=/Users/zhangjie/codespace/test:$PYTHONPATH
 
 PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
- data.train_files=/ossfs/workspace/verl/data/intention/train.parquet \
- data.val_files=/ossfs/workspace/verl/data/intention/test.parquet \
+ data.train_files=/Users/zhangjie/codespace/test/verl/data/intention/train.parquet \
+ data.val_files=/Users/zhangjie/codespace/test/verl/data/intention/test.parquet \
  data.train_batch_size=32 \
  data.max_prompt_length=2048 \
  data.max_response_length=64 \
- data.max_length=12000 \
+ actor_rollout_ref.rollout.max_model_len=12000 \
  actor_rollout_ref.model.path=/ossfs/workspace/Qwen2.5-0.5B-Instruct \
  actor_rollout_ref.actor.optim.lr=1e-6 \
  actor_rollout_ref.actor.ppo_mini_batch_size=8 \
