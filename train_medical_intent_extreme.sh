@@ -1,6 +1,7 @@
 #!/bin/bash
 cd /Users/zhangjie/codespace/test
 export PYTHONPATH=/Users/zhangjie/codespace/test:$PYTHONPATH
+export TENSORBOARD_DIR=/Users/zhangjie/codespace/test/logs/tensorboard
 
 PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
  data.train_files=/Users/zhangjie/codespace/test/verl/data/intention/train.parquet \
@@ -24,7 +25,9 @@ PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
  critic.ppo_micro_batch_size_per_gpu=1 \
  reward_model.reward_manager="custom" \
  algorithm.kl_ctrl.kl_coef=0.001 \
- trainer.logger=['console'] \
+ trainer.logger=['console','tensorboard'] \
+ trainer.project_name=medical_intent \
+ trainer.experiment_name=medical_intent_extreme \
  trainer.val_before_train=False \
  trainer.default_hdfs_dir=null \
  trainer.n_gpus_per_node=2 \
