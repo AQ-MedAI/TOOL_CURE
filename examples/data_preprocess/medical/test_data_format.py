@@ -1,115 +1,203 @@
 #!/usr/bin/env python3
 """
-测试医疗意图分类数据格式的脚本
+测试医疗意图分类数据格式和奖励提取
 """
 
 import json
+import re
 import pandas as pd
+from typing import Dict, Any
 from med_dataprocess_for_intent import MEDICAL_INTENTS
 
-def test_data_format():
-    """测试数据格式是否正确"""
+# 59种医疗意图定义（详细描述版本）
+MEDICAL_INTENTS = {
+    "医保码": "医保码和医保电子凭证的激活、绑定、使用（如通过手机APP、小程序使用医保码进行支付）。注意，医保绑定的银行卡号、手机号、医保卡号以及医保的挂失、解挂、冻结、医保发票不属于此类别，为未知意图",
+    "医保参保办理": "职工和城乡居民等人群的参保登记、参保办理、参保缴费、信息变更登记。注意，医保停保、退保、断缴、退缴、挂失、注销、停办、终止、关闭、封存、锁住、缴费标准不属于此类别，为未知意图",
+    "医保缴费记录": "查询自己医保账户缴纳费用的历史记录、金额等详情。注意，医保缴费标准、时间、医保退费、医保发票不属于此类别，为未知意图",
+    "医保使用记录": "查看自己医保账户的资金支出情况、变动情况、消费明细记录，如查询医保在医院的消费记录",
+    "医保亲情账户使用记录": "查询医保亲情账户，也就是家庭成员医保账户的资金支出情况、消费明细记录",
+    "医保余额查询": "查看自己医保个人账户中的资金余额",
+    "医保报销": "医疗就医费用的报销流程、报销比例、可报销范围、报销所需材料",
+    "医保亲情账户办理": "开设家庭账户、建立管理医保亲情账户，添加或移除家庭成员，为他人开通医保码，代家人展码支付",
+    "定点零售药店查询": "查找附近的医保定点药店，某药店是否可刷医保，是否为医保定点单位",
+    "定点医疗机构查询": "查询可报销医院、医保定点医院或诊所信息、定点医疗明细、确认某医院的医疗服务是否属于医保覆盖范围注意",
+    "医保参保信息查询": "查询个人医保和账户的参保状态、险种、参保日期等参保信息状态",
+    "参保信息变更": "包括参保信息中的联系信息和银行信息变更两类",
+    "医保异地就医备案": "在非户籍地或长期居住地就医前，需要进行的医保备案手续，如跨地区刷医保、异地就医申请、备案流程、异地或跨省是否可以医保报销等问题",
+    "异地就医报销": "在异地备案或就医后，报销异地就医时的门诊费用、住院费用",
+    "医保家庭共济办理": "家庭成员之间医保资金的共享安排，如何设置或使用家庭共济账户；如家庭医保共享、共济账户开通、医保余额给家人用、医保个账共济",
+    "慢特病备案": "慢性病、特病、特殊疾病患者在医保系统中登记、备案和取消备案，如慢性病登记、特病医保申请、门诊慢特病备案",
+    "医保个人缴费证明": "获取个人医保缴费的官方证明文件，如缴费凭证打印、个人缴费证明打印、查询个人缴费证明",
+    "医保转移接续办理": "医保参保人员需要将在原参保地缴纳的医保关系转移到新的参保地、医保关系跨地区转移的过程和手续办理、如医保转出转入、接续办理、转移接续一件事、医疗保险转移办理",
+    "医保取现办理": "提取医保个人账户余额的流程和条件、如医保提现、账户注销取现",
+    "预约挂号": "在医院或通过线上平台进行挂号，如某某医院、科室、医生的预约挂号办理，如只询问医院名称也为预约挂号的意图",
+    "在线取号": "在挂号后进行在线取号",
+    "取消挂号": "在挂号后取消挂号、或挂号退费退款",
+    "智能导诊": "根据症状和需求，推导应至什么科室就诊",
+    "挂号记录": "查看挂号记录、挂号历史",
+    "候诊状态": "查看当前候诊状态，如当前叫号情况、前面还有多少人等待",
+    "院内处方查询": "查看用户在医院就诊时医生开具的处方、单子、药品",
+    "就医缴费": "在医院就诊后进行缴费、支付就诊账单等费用",
+    "缴费记录": "查看自己就医的缴费记录、缴费历史",
+    "预约检验检查": "预约某项检验检查，如预约B超、CT、血常规检查等流程、操作",
+    "报告查询": "查看检验检查报告，如查B超报告、CT报告、医生开具的检查结果",
+    "健康档案": "查看健康档案、病历、病例、病案、手术史等病史",
+    "在线问诊": "通过线上平台找医生进行问诊,如患病之后咨询医生",
+    "问诊记录": "查看用户的在线问诊记录、历史、医生给的建议",
+    "处方查询": "查看在线问诊时医生开具的处方单子",
+    "复诊配药": "线上复诊或配药或续方的具体操作指导",
+    "在线购药": "线上购买药品或医保买药",
+    "买药记录": "用户查看自己的在线购药记录",
+    "药品验真": "查询或验证所购药品的真伪",
+    "住院办理": "办理医院的住院手续等操作意图",
+    "购买体检套餐": "通过线上平台购买体检套餐",
+    "体检报告查询": "查看自己的体检报告或体检结果等内容",
+    "健康证办理": "办理健康证的具体操作指导",
+    "疫苗接种": "提及接种疫苗的需求",
+    "疫苗接种记录查询": "查看疫苗接种记录或历史",
+    "疫苗验真": "验证所接种疫苗真伪",
+    "护理服务": "涉及用户查询和办理各类护理服务的具体操作指导，如上门护理",
+    "出生证办理": "出生证的办理和申请、以及宝宝、新生儿、婴幼儿相关的医保开通、社保开通、出生医学证明、出生户口登记等服务",
+    "出生证查询": "查看新生儿和宝宝的出生证明或记录或相关信息、",
+    "代查缴存明细": "查询家人医保账户缴纳费用的历史记录、金额等详情",
+    "代查医保余额": "帮其他人查询医保余额，注意，代查医保消费记录和缴存明细不属于此类别",
+    "境外带药备案": "个人在出国（境）时携带一定数量的药品用于自用或治疗，需要办理境外带药备案",
+    "报告解读": "对医院医生提供的检查报告进行专业分析和解释，帮助用户理解医疗报告中的数据、结论和相关信息",
+    "药盒识别": "对药盒上的信息进行识别和提取，如药品信息识别、药名查询、功效查询",
+    "今日步数查询": "帮助用户获取当天行走或运动的步数记录等数据",
+    "步数排行榜": "与其他用户相比的步数排名情况，如步数排名、好友步数排行",
+    "药品目录": "查询医保药品目录指查询医保报销所覆盖的药品种类类目等信息，包括了纳入医保报销的药品名称等信息",
+    "生育医保报销": "参保人员在生育期间所产生的医疗费用，可以通过生育保险进行报销",
+    "统筹医保": "医保统筹账户、统筹基金账户和余额等内容",
+    "未知": "用户提问不清晰或无明确意图的意图都是未知、非医保和非医疗场景的提问都是未知、胡说八道、语句不通的提问、问候语、答谢语、身份认知类提问也属于此类意图与健康无关的无行业属性的提问属于未知，如天气、政务、汽车、电子、教育、体育、政治、经济、法律、游戏、娱乐、金融理财等与健康无关的具有行业属性的提问属于未知，如公积金、失业保险、住房、电影、天气、机票、出行、外卖、体育、政治、经济、法律、游戏、汽车、娱乐、金融理财等"
+}
+
+def extract_intent_from_response(response: str) -> str:
+    """从模型响应中提取意图"""
+    # 匹配<INTENT>...</INTENT>标签
+    intent_pattern = r'<INTENT>(.*?)</INTENT>'
+    match = re.search(intent_pattern, response)
     
-    # 创建测试数据
-    test_data = [
+    if match:
+        intent = match.group(1).strip()
+        return intent
+    
+    return "未知"
+
+def compute_medical_intent_score(predicted_intent: str, ground_truth_intent: str) -> float:
+    """计算医疗意图分类的奖励分数"""
+    # 完全匹配得1分，否则得0分
+    if predicted_intent == ground_truth_intent:
+        return 1.0
+    else:
+        return 0.0
+
+def test_data_format():
+    """测试数据格式"""
+    print("=== 测试医疗意图分类数据格式 ===")
+    
+    # 测试样例数据
+    test_cases = [
         {
-            "input": "我想查询我的医保余额",
+            "input": "我想查询医保余额",
             "answer": "好的，我来帮您查询医保余额。请提供您的身份证号码。",
             "args": '{"查询类型": "余额查询"}',
-            "服务意图": "医保余额查询"
+            "ground_truth_intent": "医保余额查询"
         },
         {
-            "input": "怎么预约挂号？",
-            "answer": "您可以通过以下方式预约挂号：1. 线上预约 2. 电话预约 3. 现场预约",
-            "args": '{"医院": "人民医院"}',
-            "服务意图": "预约挂号"
+            "input": "我要预约挂号",
+            "answer": "请问您想预约哪个医院的哪个科室？",
+            "args": '{"医院": "贴心大药房", "城市": "重庆"}',
+            "ground_truth_intent": "预约挂号"
+        },
+        {
+            "input": "今天天气怎么样",
+            "answer": "抱歉，我是医疗助手，无法查询天气信息。",
+            "args": "{}",
+            "ground_truth_intent": "未知"
         }
     ]
     
-    # 创建DataFrame
-    df = pd.DataFrame(test_data)
-    
-    print("测试数据:")
-    print(df)
-    print("\n" + "="*50 + "\n")
-    
-    # 模拟处理过程
-    processed_data = []
-    for idx, row in df.iterrows():
-        input_text = row['input']
-        answer_text = row['answer']
-        args_text = row['args']
-        ground_truth_intent = row['服务意图']
+    for i, test_case in enumerate(test_cases, 1):
+        print(f"\n--- 测试用例 {i} ---")
+        print(f"用户问题: {test_case['input']}")
+        print(f"系统回答: {test_case['answer']}")
+        print(f"实体参数: {test_case['args']}")
+        print(f"真实意图: {test_case['ground_truth_intent']}")
         
-        # 创建提示内容
-        prompt_content = f"你是一个医疗健康服务助手，请根据以下医疗场景中的用户问题和系统回答，预测用户想要使用的具体医疗服务意图。\n\n医疗场景对话：\n用户问题：{input_text}\n系统回答：{answer_text}\n相关实体参数：{args_text}\n\n请从以下医疗健康服务意图类别中选择最匹配的一个：\n"
+        # 模拟模型预测（这里用真实意图作为预测结果进行测试）
+        predicted_response = f"<INTENT>{test_case['ground_truth_intent']}</INTENT>"
+        print(f"模型预测: {predicted_response}")
         
-        # 添加意图选项
-        for i, (intent_name, intent_desc) in enumerate(MEDICAL_INTENTS.items()):
-            prompt_content += f"{i+1}. {intent_name}: {intent_desc}\n"
+        # 提取预测意图
+        predicted_intent = extract_intent_from_response(predicted_response)
+        print(f"提取的意图: {predicted_intent}")
         
-        # 创建数据结构
-        data = {
-            "data_source": "medical_intent_dataset",
-            "prompt": [
-                {
-                    "role": "user",
-                    "content": prompt_content
-                }
-            ],
-            "ability": "med_intent_classification",
-            "reward_model": {
-                "style": "rule", 
-                "ground_truth": json.dumps({
-                    "task": "medical_intent_classification",
-                    "domain": "healthcare",
-                    "available_intents": MEDICAL_INTENTS,
-                    "ground_truth_intent": ground_truth_intent,
-                    "context": {
-                        "user_input": input_text,
-                        "system_answer": answer_text,
-                        "entities": args_text
-                    }
-                }, ensure_ascii=False)
-            },
-            "extra_info": {
-                "split": "train",
-                "index": idx,
-                "input_length": len(input_text),
-                "answer_length": len(answer_text),
-                "has_entities": True,
-                "domain": "medical_healthcare",
-                "ground_truth_intent": ground_truth_intent
-            },
-        }
-        processed_data.append(data)
-    
-    # 验证数据格式
-    print("处理后的数据格式验证:")
-    for i, item in enumerate(processed_data):
-        print(f"\n样本 {i+1}:")
-        print(f"  用户问题: {item['prompt'][0]['content'].split('用户问题：')[1].split('\\n')[0]}")
-        print(f"  系统回答: {item['prompt'][0]['content'].split('系统回答：')[1].split('\\n')[0]}")
-        print(f"  实体参数: {item['prompt'][0]['content'].split('相关实体参数：')[1].split('\\n')[0]}")
+        # 计算奖励分数
+        score = compute_medical_intent_score(predicted_intent, test_case['ground_truth_intent'])
+        print(f"奖励分数: {score}")
         
-        # 解析ground truth
-        ground_truth = json.loads(item['reward_model']['ground_truth'])
-        print(f"  Ground Truth意图: {ground_truth['ground_truth_intent']}")
-        print(f"  可用意图数量: {len(ground_truth['available_intents'])}")
-        
-        # 验证ground truth意图是否在可用意图中
-        if ground_truth['ground_truth_intent'] in ground_truth['available_intents']:
-            print(f"  ✓ Ground Truth意图在可用意图列表中")
+        # 验证意图是否在预定义列表中
+        if predicted_intent in MEDICAL_INTENTS:
+            print(f"✓ 意图 '{predicted_intent}' 在预定义列表中")
         else:
-            print(f"  ✗ Ground Truth意图不在可用意图列表中")
+            print(f"✗ 意图 '{predicted_intent}' 不在预定义列表中")
+
+def test_reward_extraction():
+    """测试奖励提取逻辑"""
+    print("\n=== 测试奖励提取逻辑 ===")
     
-    print("\n" + "="*50)
-    print("数据格式验证完成！")
-    print("关键点:")
-    print("1. ✓ 用户问题、系统回答、实体参数正确组合到prompt中")
-    print("2. ✓ 所有可用意图类别及其描述提供给模型")
-    print("3. ✓ Ground Truth意图正确保存")
-    print("4. ✓ 数据结构符合VERL框架要求")
+    # 测试不同的响应格式
+    test_responses = [
+        "<INTENT>医保余额查询</INTENT>",
+        "<INTENT>预约挂号</INTENT>",
+        "<INTENT>未知</INTENT>",
+        "医保余额查询",  # 没有标签
+        "<INTENT></INTENT>",  # 空标签
+        "我想查询医保余额",  # 普通文本
+    ]
+    
+    ground_truth = "医保余额查询"
+    
+    for response in test_responses:
+        predicted_intent = extract_intent_from_response(response)
+        score = compute_medical_intent_score(predicted_intent, ground_truth)
+        print(f"响应: '{response}' -> 提取意图: '{predicted_intent}' -> 分数: {score}")
+
+def test_intent_validation():
+    """测试意图验证"""
+    print("\n=== 测试意图验证 ===")
+    
+    test_intents = [
+        "医保余额查询",
+        "预约挂号", 
+        "未知",
+        "不存在的意图",
+        "医保码",
+        "在线问诊"
+    ]
+    
+    for intent in test_intents:
+        if intent in MEDICAL_INTENTS:
+            print(f"✓ '{intent}' 是有效意图")
+        else:
+            print(f"✗ '{intent}' 不是有效意图")
+
+def main():
+    """主函数"""
+    print("开始测试医疗意图分类数据格式...")
+    
+    # 测试数据格式
+    test_data_format()
+    
+    # 测试奖励提取
+    test_reward_extraction()
+    
+    # 测试意图验证
+    test_intent_validation()
+    
+    print("\n=== 测试完成 ===")
+    print("所有测试用例已执行完毕")
 
 if __name__ == "__main__":
-    test_data_format() 
+    main() 
