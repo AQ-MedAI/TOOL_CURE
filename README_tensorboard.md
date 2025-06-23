@@ -96,6 +96,31 @@ TensorBoard会显示以下训练指标：
 - `timing/ref` - 参考模型计算时间
 - `timing/values` - 价值计算时间
 
+### GRPO特有指标：
+- `actor/kl_loss_coef` - KL损失系数
+- `actor/kl_loss_type` - KL损失类型（如low_var_kl）
+- `algorithm/kl_coef` - KL系数
+- `algorithm/kl_penalty` - KL惩罚值
+
+#### 其他：
+- `training/rollout_probs_diff_max` - rollout概率差异最大值
+- `training/rollout_probs_diff_mean` - rollout概率差异均值
+- `training/rollout_probs_diff_std` - rollout概率差异标准差
+
+## 如何解读这些指标
+
+### 训练健康度检查：
+1. **损失下降**：`actor/pg_loss` 和 `critic/vf_loss` 应该总体下降
+2. **梯度稳定**：`actor/grad_norm` 和 `critic/grad_norm` 不应过大或过小
+3. **奖励提升**：`critic/rewards/mean` 应该逐渐提升
+4. **优势合理**：`critic/advantages/mean` 应该在合理范围内
+
+### 性能监控：
+1. **时间效率**：各阶段耗时应该稳定
+2. **内存使用**：通过序列长度指标监控内存使用
+3. **收敛性**：通过KL散度和裁剪比例监控训练稳定性
+
+
 ## 安装依赖
 
 如果TensorBoard未安装，运行：

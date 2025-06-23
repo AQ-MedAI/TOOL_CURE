@@ -1,22 +1,25 @@
+#!/bin/bash
 set -x
 
-data_path=$HOME/data/rlhf/gsm8k/test.parquet
-save_path=$HOME/data/rlhf/math/deepseek_v2_lite_gen_test.parquet
-model_path=deepseek-ai/deepseek-llm-7b-chat
+cd /ossfs/workspace/verl
+export PYTHONPATH=/ossfs/workspace/verl:$PYTHONPATH
+
+data_path=/ossfs/workspace/verl/data/intention/test.parquet
+save_path=/ossfs/workspace/verl/data/intention/infer_result.parquet
+model_path=/mnt/mednas/wenji.zj/my_model/checkpoints/medical_intent_conservative_4a100/actor/global_step_1590
 
 python3 -m verl.trainer.main_generation \
-    trainer.nnodes=2 \
-    trainer.n_gpus_per_node=8 \
+    trainer.nnodes=1 \
+    trainer.n_gpus_per_node=4 \
     data.path=$data_path \
     data.prompt_key=prompt \
     data.n_samples=1 \
     data.output_path=$save_path \
-    model.path=$model_path\
-    +model.trust_remote_code=True \
+    model.path=$model_path \
     rollout.temperature=1.0 \
     rollout.top_k=50 \
     rollout.top_p=0.7 \
-    rollout.prompt_length=2048 \
-    rollout.response_length=1024 \
-    rollout.tensor_model_parallel_size=16 \
+    rollout.prompt_length=10000 \
+    rollout.response_length=128 \
+    rollout.tensor_model_parallel_size=2 \
     rollout.gpu_memory_utilization=0.8
