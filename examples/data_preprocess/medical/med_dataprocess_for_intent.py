@@ -141,14 +141,17 @@ def create_prompt_with_intent_options() -> str:
 可选的意图类型：
 {intent_list}
 
-请从上述选项中选择最合适的意图类型，并在<INTENT></INTENT>标签中输出对应的意图名称。
-
 对话内容：
 用户问题：{{input_text}}
 系统回答：{{answer_text}}
 实体参数：{{args_text}}
 
-请判断用户意图："""
+请仔细分析对话内容，按照以下步骤思考：
+1. 理解用户的主要诉求和目的
+2. 分析系统的回答内容和提取的实体信息
+3. 对照可选意图类型列表，找出最匹配的意图
+
+请从上述选项中选择最合适的意图类型，并在#### 后输出对应的意图名称。"""
     
     return prompt_template
 
@@ -234,15 +237,15 @@ def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return processed_data
 
 def save_data(data: List[Dict[str, Any]], output_dir: str):
-    """保存数据为parquet和Excel格式"""
+    """保存数据为parquet和Excel格式（五列，两个sheet，json格式）"""
     os.makedirs(output_dir, exist_ok=True)
     
     # 转换为DataFrame
     df_data = []
     for sample in data:
         df_data.append({
-            "prompt": sample["prompt"],
             "data_source": sample["data_source"],
+            "prompt": sample["prompt"],
             "ability": sample["ability"],
             "reward_model": sample["reward_model"],
             "extra_info": sample["extra_info"]
@@ -256,7 +259,6 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
     # 保存为parquet格式
     train_parquet_path = os.path.join(output_dir, "train.parquet")
     test_parquet_path = os.path.join(output_dir, "test.parquet")
-    
     train_df.to_parquet(train_parquet_path, index=False)
     test_df.to_parquet(test_parquet_path, index=False)
     
@@ -264,33 +266,16 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
     print(f"训练集: {train_parquet_path} ({len(train_df)} 条)")
     print(f"测试集: {test_parquet_path} ({len(test_df)} 条)")
     
-    # 保存为Excel格式（便于查看）
-    train_excel_path = os.path.join(output_dir, "train.xlsx")
-    test_excel_path = os.path.join(output_dir, "test.xlsx")
+    # 保存为Excel格式（训练集和测试集放在同一个文件的不同sheet中，五列，json格式）
+    excel_path = os.path.join(output_dir, "medical_intent_data.xlsx")
+    with pd.ExcelWriter(excel_path, engine='openpyxl') as writer:
+        train_df.to_excel(writer, sheet_name='train', index=False)
+        test_df.to_excel(writer, sheet_name='test', index=False)
     
-    # 创建便于查看的Excel格式
-    def create_readable_excel(df, output_path):
-        readable_data = []
-        for _, row in df.iterrows():
-            prompt_content = row['prompt'][0]['content'] if row['prompt'] else ""
-            extra_info = row['extra_info']
-            readable_data.append({
-                "用户问题": extra_info.get("user_input", ""),
-                "系统回答": extra_info.get("system_answer", ""),
-                "实体参数": json.dumps(extra_info.get("entities", {}), ensure_ascii=False),
-                "意图标签": extra_info.get("ground_truth_intent", ""),
-                "完整Prompt": prompt_content
-            })
-        
-        readable_df = pd.DataFrame(readable_data)
-        readable_df.to_excel(output_path, index=False)
-    
-    create_readable_excel(train_df, train_excel_path)
-    create_readable_excel(test_df, test_excel_path)
-    
-    print(f"可读格式Excel:")
-    print(f"训练集: {train_excel_path}")
-    print(f"测试集: {test_excel_path}")
+    print(f"Excel文件: {excel_path}")
+    print(f"  - train sheet: {len(train_df)} 条")
+    print(f"  - test sheet: {len(test_df)} 条")
+    print(f"  - 包含列: data_source, prompt, ability, reward_model, extra_info")
 
 def main():
     """主函数"""

@@ -1,4 +1,3 @@
-
 **/*.pt
 **/checkpoints
 **/wget-log
@@ -128,3 +127,6 @@ outputs
 # data process
 verl/data/format_visualize/
 verl/data
+
+# 忽略根目录下的所有.sh文件
+/*.sh

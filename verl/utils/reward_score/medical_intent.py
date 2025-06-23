@@ -91,22 +91,11 @@ def extract_intent_from_response(response_str):
     # Remove leading/trailing whitespace
     response_str = response_str.strip()
     
-    # First, try to extract from <INTENT> tags
-    intent_pattern = r'<INTENT>(.*?)</INTENT>'
-    match = re.search(intent_pattern, response_str, re.IGNORECASE | re.DOTALL)
+    # First, try to extract from #### pattern
+    intent_pattern = r'####\s*(.*?)(?:\n|$)'
+    match = re.search(intent_pattern, response_str)
     if match:
         intent_content = match.group(1).strip()
-        
-        # If it's a number, convert to intent name
-        if intent_content.isdigit():
-            try:
-                intent_number = int(intent_content)
-                # Convert number to intent name (1-based indexing)
-                intent_names = list(MEDICAL_INTENTS.keys())
-                if 1 <= intent_number <= len(intent_names):
-                    return intent_names[intent_number - 1]
-            except (ValueError, IndexError):
-                pass
         
         # If it's a direct intent name, return it
         if intent_content in MEDICAL_INTENTS:

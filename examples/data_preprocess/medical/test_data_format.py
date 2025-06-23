@@ -7,7 +7,6 @@ import json
 import re
 import pandas as pd
 from typing import Dict, Any
-from med_dataprocess_for_intent import MEDICAL_INTENTS
 
 # 59种医疗意图定义（详细描述版本）
 MEDICAL_INTENTS = {
@@ -74,13 +73,25 @@ MEDICAL_INTENTS = {
 
 def extract_intent_from_response(response: str) -> str:
     """从模型响应中提取意图"""
-    # 匹配<INTENT>...</INTENT>标签
-    intent_pattern = r'<INTENT>(.*?)</INTENT>'
+    # 移除首尾空白字符
+    response = response.strip()
+    
+    # 匹配#### 后的内容
+    intent_pattern = r'####\s*(.*?)(?:\n|$)'
     match = re.search(intent_pattern, response)
     
     if match:
         intent = match.group(1).strip()
-        return intent
+        # 如果内容为空，直接返回未知
+        if not intent:
+            return "未知"
+        # 如果提取的意图在预定义列表中，直接返回
+        if intent in MEDICAL_INTENTS:
+            return intent
+        # 尝试部分匹配
+        for intent_name in MEDICAL_INTENTS.keys():
+            if intent_name in intent or intent in intent_name:
+                return intent_name
     
     return "未知"
 
@@ -126,7 +137,7 @@ def test_data_format():
         print(f"真实意图: {test_case['ground_truth_intent']}")
         
         # 模拟模型预测（这里用真实意图作为预测结果进行测试）
-        predicted_response = f"<INTENT>{test_case['ground_truth_intent']}</INTENT>"
+        predicted_response = f"根据对话内容分析，用户想要{test_case['ground_truth_intent']}。\n#### {test_case['ground_truth_intent']}"
         print(f"模型预测: {predicted_response}")
         
         # 提取预测意图
@@ -149,11 +160,11 @@ def test_reward_extraction():
     
     # 测试不同的响应格式
     test_responses = [
-        "<INTENT>医保余额查询</INTENT>",
-        "<INTENT>预约挂号</INTENT>",
-        "<INTENT>未知</INTENT>",
-        "医保余额查询",  # 没有标签
-        "<INTENT></INTENT>",  # 空标签
+        "分析完成。\n#### 医保余额查询",
+        "根据对话内容，判断用户意图是预约挂号。\n#### 预约挂号",
+        "这是一个非医疗相关的问题。\n#### 未知",
+        "医保余额查询",  # 没有标识符
+        "#### ",  # 空标识符
         "我想查询医保余额",  # 普通文本
     ]
     
@@ -180,6 +191,7 @@ def test_intent_validation():
     for intent in test_intents:
         if intent in MEDICAL_INTENTS:
             print(f"✓ '{intent}' 是有效意图")
+            print(f"  描述: {MEDICAL_INTENTS[intent]}")
         else:
             print(f"✗ '{intent}' 不是有效意图")
 
