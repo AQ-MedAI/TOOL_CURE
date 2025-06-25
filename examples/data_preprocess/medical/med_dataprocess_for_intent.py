@@ -151,7 +151,12 @@ def create_prompt_with_intent_options() -> str:
 2. 分析系统的回答内容和提取的实体信息
 3. 对照可选意图类型列表，找出最匹配的意图
 
-请从上述选项中选择最合适的意图类型，并在#### 后输出对应的意图名称。"""
+重要提示：请只选择一个最合适的意图类型，不要选择多个意图。如果存在多个可能的意图，请选择最符合用户主要诉求的那个。
+
+请从上述选项中选择唯一一个最合适的意图类型，并在#### 后输出对应的意图名称。
+
+示例输出格式：
+####预约挂号"""
     
     return prompt_template
 
@@ -178,8 +183,8 @@ def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
             args_text_formatted = json.dumps(args_dict, ensure_ascii=False) if args_dict else "无"
             
             # 提取意图标签（这里需要根据你的数据实际情况调整）
-            # 如果Excel中有意图标签列，使用该列；否则需要手动标注
-            intent_text = row.get('intent', '')  # 假设有intent列，如果没有需要手动标注
+            # 使用"服务意图"列
+            intent_text = row.get('服务意图', '')  # 使用"服务意图"列
             intent_label = extract_intent_label(intent_text)
             
             # 统计意图分布
@@ -253,8 +258,8 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
     
     df = pd.DataFrame(df_data)
     
-    # 分割训练集和测试集
-    train_df, test_df = train_test_split(df, test_size=0.2, random_state=42, stratify=None)
+    # 随机分割训练集和测试集
+    train_df, test_df = train_test_split(df, test_size=0.2, random_state=None, shuffle=True)
     
     # 保存为parquet格式
     train_parquet_path = os.path.join(output_dir, "train.parquet")
