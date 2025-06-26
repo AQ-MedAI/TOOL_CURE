@@ -95,7 +95,7 @@ def extract_intent_from_response(response_str):
     # Remove leading/trailing whitespace
     response_str = response_str.strip()
     
-    # First, try to extract from <answer> tag pattern (new format)
+    # Extract from <answer> tag pattern
     answer_pattern = r'<answer>\s*(.*?)\s*</answer>'
     match = re.search(answer_pattern, response_str, re.DOTALL)
     if match:
@@ -110,63 +110,15 @@ def extract_intent_from_response(response_str):
             if intent_name in intent_content or intent_content in intent_name:
                 return intent_name
     
-    # Second, try to extract from #### pattern (old format)
-    intent_pattern = r'####\s*(.*?)(?:\n|$)'
-    match = re.search(intent_pattern, response_str)
-    if match:
-        intent_content = match.group(1).strip()
-        
-        # If it's a direct intent name, return it
-        if intent_content in MEDICAL_INTENTS:
-            return intent_content
-        
-        # If it's a partial match, try to find the best match
-        for intent_name in MEDICAL_INTENTS.keys():
-            if intent_name in intent_content or intent_content in intent_name:
-                return intent_name
-    
-    # Fallback: Try to find intent by number pattern (e.g., "1. 医保码", "选择1", "答案是1")
-    number_pattern = r'(?:选择|答案是?|推荐|预测|意图是?|应该是?|我认为是?|建议是?)\s*[：:]\s*(\d+)'
-    match = re.search(number_pattern, response_str)
-    if match:
-        try:
-            intent_number = int(match.group(1))
-            intent_names = list(MEDICAL_INTENTS.keys())
-            if 1 <= intent_number <= len(intent_names):
-                return intent_names[intent_number - 1]
-        except (ValueError, IndexError):
-            pass
-    
-    # Fallback: Try to find intent by direct name matching
-    # Common medical intent names
-    intent_names = [
-        "医保码", "医保参保办理", "医保缴费记录", "医保使用记录", "医保亲情账户使用记录",
-        "医保余额查询", "医保报销", "医保亲情账户办理", "定点零售药店查询", "定点医疗机构查询",
-        "医保参保信息查询", "参保信息变更", "医保异地就医备案", "异地就医报销", "医保家庭共济办理",
-        "慢特病备案", "医保个人缴费证明", "医保转移接续办理", "医保取现办理", "预约挂号",
-        "在线取号", "取消挂号", "智能导诊", "挂号记录", "候诊状态", "院内处方查询",
-        "就医缴费", "缴费记录", "预约检验检查", "报告查询", "健康档案", "在线问诊",
-        "问诊记录", "处方查询", "复诊配药", "在线购药", "买药记录", "药品验真",
-        "住院办理", "购买体检套餐", "体检报告查询", "健康证办理", "疫苗接种",
-        "疫苗接种记录查询", "疫苗验真", "护理服务", "出生证办理", "出生证查询",
-        "代查缴存明细", "代查医保余额", "境外带药备案", "报告解读", "药盒识别",
-        "今日步数查询", "步数排行榜", "药品目录", "生育医保报销", "统筹医保", "未知"
-    ]
-    
-    for intent_name in intent_names:
-        if intent_name in response_str:
-            return intent_name
-    
     return None
 
 
-def compute_score(solution_str, ground_truth, method="exact_match"):
+def compute_score(solution_str, ground_truth):
     """Compute the score for medical intent classification.
     
     Args:
         solution_str (str): The model's response text
         ground_truth (str): The ground truth intent (either as JSON string or direct intent name)
-        method (str): The scoring method, choices are 'exact_match' and 'flexible'
         
     Returns:
         float: 1.0 if correct format and answer, -0.5 if correct format but wrong answer, -1.0 if wrong format
@@ -222,15 +174,7 @@ def check_response_format(response_str):
     has_think = re.search(think_pattern, response_str, re.DOTALL)
     has_answer = re.search(answer_pattern, response_str, re.DOTALL)
     
-    if has_think and has_answer:
-        return True
-    
-    # Also accept the old #### format for backward compatibility
-    old_format_pattern = r'####\s*.*?(?:\n|$)'
-    if re.search(old_format_pattern, response_str):
-        return True
-    
-    return False
+    return has_think and has_answer
 
 
 def test_reward_calculation():
@@ -243,55 +187,49 @@ def test_reward_calculation():
             "name": "Correct format and correct answer",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保余额查询</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": 1.1
+            "expected_reward": 1.0
         },
         {
             "name": "Correct format but wrong answer",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保报销</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.1
+            "expected_reward": -0.5
         },
         {
             "name": "Wrong format - missing tags",
             "response": "用户询问医保余额查询，这是典型的医保余额查询意图。答案是医保余额查询。",
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.0
+            "expected_reward": -1.0
         },
         {
             "name": "Wrong format - only think tag",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think>",
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.0
+            "expected_reward": -1.0
         },
         {
             "name": "Wrong format - only answer tag",
             "response": "<answer>医保余额查询</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.0
-        },
-        {
-            "name": "Old format - correct answer",
-            "response": "####医保余额查询",
-            "ground_truth": "医保余额查询",
-            "expected_reward": 1.1
-        },
-        {
-            "name": "Old format - wrong answer",
-            "response": "####医保报销",
-            "ground_truth": "医保余额查询",
-            "expected_reward": 0.1
+            "expected_reward": -1.0
         },
         {
             "name": "Empty response",
             "response": "",
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.0
+            "expected_reward": -1.0
         },
         {
             "name": "None response",
             "response": None,
             "ground_truth": "医保余额查询",
-            "expected_reward": 0.0
+            "expected_reward": -1.0
+        },
+        {
+            "name": "Correct format with JSON ground truth",
+            "response": "<think>用户询问预约挂号，这是典型的预约挂号意图。</think><answer>预约挂号</answer>",
+            "ground_truth": '{"ground_truth_intent": "预约挂号"}',
+            "expected_reward": 1.0
         }
     ]
     
