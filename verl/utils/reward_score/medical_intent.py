@@ -169,7 +169,7 @@ def compute_score(solution_str, ground_truth, method="exact_match"):
         method (str): The scoring method, choices are 'exact_match' and 'flexible'
         
     Returns:
-        float: 1.1 if correct format and answer, 0.1 if correct format but wrong answer, 0.0 if wrong format
+        float: 1.0 if correct format and answer, -0.5 if correct format but wrong answer, -1.0 if wrong format
     """
     # Parse ground truth
     if isinstance(ground_truth, str):
@@ -189,30 +189,16 @@ def compute_score(solution_str, ground_truth, method="exact_match"):
     # Check if response has correct format
     has_correct_format = check_response_format(solution_str)
     
-    if not has_correct_format:
-        return 0.0  # Format is wrong, reward = 0
-    
     # Extract predicted intent from model response
     predicted_intent = extract_intent_from_response(solution_str)
     
-    if predicted_intent is None:
-        return 0.1  # Correct format but no valid intent extracted
-    
-    # Compare predicted intent with ground truth
-    if method == "exact_match":
-        is_correct = predicted_intent == ground_truth_intent
-    elif method == "flexible":
-        # For flexible matching, we could add fuzzy matching logic here
-        # For now, just do exact match
-        is_correct = predicted_intent == ground_truth_intent
+    if has_correct_format:
+        if predicted_intent == ground_truth_intent:
+            return 1.0  # 格式正确且答案正确
+        else:
+            return -0.5  # 格式正确但答案错误
     else:
-        raise ValueError(f"Unknown method: {method}")
-    
-    # Return reward based on correctness
-    if is_correct:
-        return 1.1  # Correct format and correct answer
-    else:
-        return 0.1  # Correct format but wrong answer
+        return -1.0  # 格式错误
 
 
 def check_response_format(response_str):
