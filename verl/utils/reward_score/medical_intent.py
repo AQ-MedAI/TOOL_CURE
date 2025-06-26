@@ -88,10 +88,29 @@ def extract_intent_from_response(response_str):
     Returns:
         str: The extracted intent name, or None if not found
     """
+    # Handle None or empty response
+    if response_str is None or not isinstance(response_str, str):
+        return None
+    
     # Remove leading/trailing whitespace
     response_str = response_str.strip()
     
-    # First, try to extract from #### pattern
+    # First, try to extract from <answer> tag pattern (new format)
+    answer_pattern = r'<answer>\s*(.*?)\s*</answer>'
+    match = re.search(answer_pattern, response_str, re.DOTALL)
+    if match:
+        intent_content = match.group(1).strip()
+        
+        # If it's a direct intent name, return it
+        if intent_content in MEDICAL_INTENTS:
+            return intent_content
+        
+        # If it's a partial match, try to find the best match
+        for intent_name in MEDICAL_INTENTS.keys():
+            if intent_name in intent_content or intent_content in intent_name:
+                return intent_name
+    
+    # Second, try to extract from #### pattern (old format)
     intent_pattern = r'####\s*(.*?)(?:\n|$)'
     match = re.search(intent_pattern, response_str)
     if match:
@@ -150,7 +169,7 @@ def compute_score(solution_str, ground_truth, method="exact_match"):
         method (str): The scoring method, choices are 'exact_match' and 'flexible'
         
     Returns:
-        float: 1.0 if correct, 0.0 if incorrect
+        float: 1.1 if correct format and answer, 0.1 if correct format but wrong answer, 0.0 if wrong format
     """
     # Parse ground truth
     if isinstance(ground_truth, str):
@@ -167,18 +186,150 @@ def compute_score(solution_str, ground_truth, method="exact_match"):
     else:
         ground_truth_intent = ground_truth
     
+    # Check if response has correct format
+    has_correct_format = check_response_format(solution_str)
+    
+    if not has_correct_format:
+        return 0.0  # Format is wrong, reward = 0
+    
     # Extract predicted intent from model response
     predicted_intent = extract_intent_from_response(solution_str)
     
     if predicted_intent is None:
-        return 0.0
+        return 0.1  # Correct format but no valid intent extracted
     
     # Compare predicted intent with ground truth
     if method == "exact_match":
-        return 1.0 if predicted_intent == ground_truth_intent else 0.0
+        is_correct = predicted_intent == ground_truth_intent
     elif method == "flexible":
         # For flexible matching, we could add fuzzy matching logic here
         # For now, just do exact match
-        return 1.0 if predicted_intent == ground_truth_intent else 0.0
+        is_correct = predicted_intent == ground_truth_intent
     else:
-        raise ValueError(f"Unknown method: {method}") 
+        raise ValueError(f"Unknown method: {method}")
+    
+    # Return reward based on correctness
+    if is_correct:
+        return 1.1  # Correct format and correct answer
+    else:
+        return 0.1  # Correct format but wrong answer
+
+
+def check_response_format(response_str):
+    """Check if the response has the correct format with <think> and <answer> tags.
+    
+    Args:
+        response_str (str): The model's response text
+        
+    Returns:
+        bool: True if format is correct, False otherwise
+    """
+    if not response_str or not isinstance(response_str, str):
+        return False
+    
+    response_str = response_str.strip()
+    
+    # Check for <think> and <answer> tags format
+    think_pattern = r'<think>.*?</think>'
+    answer_pattern = r'<answer>.*?</answer>'
+    
+    has_think = re.search(think_pattern, response_str, re.DOTALL)
+    has_answer = re.search(answer_pattern, response_str, re.DOTALL)
+    
+    if has_think and has_answer:
+        return True
+    
+    # Also accept the old #### format for backward compatibility
+    old_format_pattern = r'####\s*.*?(?:\n|$)'
+    if re.search(old_format_pattern, response_str):
+        return True
+    
+    return False
+
+
+def test_reward_calculation():
+    """Test the new reward calculation logic"""
+    print("=== Testing New Reward Calculation Logic ===")
+    
+    # Test cases
+    test_cases = [
+        {
+            "name": "Correct format and correct answer",
+            "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保余额查询</answer>",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 1.1
+        },
+        {
+            "name": "Correct format but wrong answer",
+            "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保报销</answer>",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.1
+        },
+        {
+            "name": "Wrong format - missing tags",
+            "response": "用户询问医保余额查询，这是典型的医保余额查询意图。答案是医保余额查询。",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.0
+        },
+        {
+            "name": "Wrong format - only think tag",
+            "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think>",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.0
+        },
+        {
+            "name": "Wrong format - only answer tag",
+            "response": "<answer>医保余额查询</answer>",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.0
+        },
+        {
+            "name": "Old format - correct answer",
+            "response": "####医保余额查询",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 1.1
+        },
+        {
+            "name": "Old format - wrong answer",
+            "response": "####医保报销",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.1
+        },
+        {
+            "name": "Empty response",
+            "response": "",
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.0
+        },
+        {
+            "name": "None response",
+            "response": None,
+            "ground_truth": "医保余额查询",
+            "expected_reward": 0.0
+        }
+    ]
+    
+    for i, test_case in enumerate(test_cases, 1):
+        print(f"\nTest {i}: {test_case['name']}")
+        print(f"Response: {test_case['response']}")
+        print(f"Ground truth: {test_case['ground_truth']}")
+        
+        # Test format check
+        format_correct = check_response_format(test_case['response'])
+        print(f"Format correct: {format_correct}")
+        
+        # Test intent extraction
+        extracted_intent = extract_intent_from_response(test_case['response'])
+        print(f"Extracted intent: {extracted_intent}")
+        
+        # Test reward calculation
+        reward = compute_score(test_case['response'], test_case['ground_truth'])
+        print(f"Calculated reward: {reward}")
+        print(f"Expected reward: {test_case['expected_reward']}")
+        print(f"Test {'PASSED' if reward == test_case['expected_reward'] else 'FAILED'}")
+    
+    print("\n=== Reward Calculation Test Complete ===")
+
+
+if __name__ == "__main__":
+    test_reward_calculation() 

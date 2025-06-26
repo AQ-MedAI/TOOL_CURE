@@ -129,14 +129,14 @@ def extract_intent_label(intent_text: str) -> str:
     return "未知"
 
 def create_prompt_with_intent_options() -> str:
-    """创建包含所有意图选项的prompt模板（简化版本，只包含意图名称）"""
+    """创建包含所有意图选项的prompt模板（使用<think>和<answer>标签格式）"""
     intent_options = []
     for intent_name in INTENT_DICT.keys():
         intent_options.append(intent_name)
     
     intent_list = "\n".join(intent_options)
     
-    prompt_template = f"""请根据以下医疗对话内容，判断用户的意图属于哪种类型。
+    prompt_template = f"""用户和助手之间的对话。用户询问医疗相关问题，助手通过分析对话内容来判断用户的意图类型。助手首先在脑海中思考推理过程，然后给出答案。推理过程和答案分别用<think> </think>和<answer> </answer>标签包围，即<think> 推理过程 </think> <answer> 意图名称 </answer>。
 
 可选的意图类型：
 {intent_list}
@@ -145,17 +145,9 @@ def create_prompt_with_intent_options() -> str:
 用户问题：{{input_text}}
 系统回答：{{answer_text}}
 
-请仔细分析对话内容，按照以下步骤思考：
-1. 理解用户的主要诉求和目的
-2. 分析系统的回答内容和提取的实体信息
-3. 对照可选意图类型列表，找出最匹配的意图
+助手：让我仔细分析这段对话内容。
 
-重要提示：请只选择一个最合适的意图类型，不要选择多个意图。如果存在多个可能的意图，请选择最符合用户主要诉求的那个。
-
-请从上述选项中选择唯一一个最合适的意图类型，并在#### 后输出对应的意图名称。
-
-示例输出格式：
-####预约挂号"""
+<think>"""
     
     return prompt_template
 
@@ -237,7 +229,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
                     }, ensure_ascii=False)
                 },
                 "extra_info": {
-                    "answer": f"####{intent_label}",
+                    "answer": f"<answer>{intent_label}</answer>",
                     "index": idx,
                     "question": prompt,
                     "split": "train"
@@ -334,7 +326,7 @@ def main():
     print("开始处理医疗意图分类数据...")
     print(f"输入文件: {input_file}")
     print(f"输出目录: {output_dir}")
-    print("注意: 使用简化版本，prompt中只包含意图名称，不包含详细描述")
+    print("注意: 使用新的<think>和<answer>标签格式")
     
     # 检查输入文件
     if not os.path.exists(input_file):
@@ -368,9 +360,10 @@ def main():
     
     print("\n数据预处理完成！")
     print("数据已保存为VERL框架可用的格式")
-    print("简化版本特点:")
-    print("  - Prompt中只包含意图名称，不包含详细描述")
-    print("  - 大幅减少prompt长度，提高训练效率")
+    print("新格式特点:")
+    print("  - 使用<think>和<answer>标签格式")
+    print("  - 支持推理过程和答案分离")
+    print("  - 保持中文版本，适合医疗意图分类")
     print("  - 使用input、answer、args三个字段")
     print("  - 支持实体参数解析")
     print("  - 按照test_data_format.py的格式输出")
@@ -379,5 +372,34 @@ def main():
     print("  - train_medical_intent_conservative.sh (保守配置)")
     print("  - train_intent.sh (标准配置)")
 
+def show_prompt_example():
+    """展示新的prompt格式示例"""
+    print("=== 新的Prompt格式示例 ===")
+    prompt_template = create_prompt_with_intent_options()
+    
+    # 示例数据
+    example_input = "我想查询一下我的医保余额"
+    example_answer = "您可以通过以下方式查询医保余额：1. 登录医保APP 2. 拨打医保服务热线 3. 前往医保服务大厅"
+    
+    # 生成示例prompt
+    example_prompt = prompt_template.format(
+        input_text=example_input,
+        answer_text=example_answer
+    )
+    
+    print(example_prompt)
+    print("\n=== 期望的输出格式 ===")
+    print("<think>")
+    print("用户询问如何查询医保余额，这是一个典型的医保余额查询意图。")
+    print("系统回答提供了多种查询方式，包括APP、电话和现场查询。")
+    print("根据可选意图类型列表，最匹配的意图是'医保余额查询'。")
+    print("</think>")
+    print("<answer>医保余额查询</answer>")
+
 if __name__ == "__main__":
+    # 展示prompt示例
+    show_prompt_example()
+    print("\n" + "="*50 + "\n")
+    
+    # 运行主程序
     main() 
