@@ -87,7 +87,7 @@ def extract_intent_from_response(response: str) -> str:
             return "未知"
         # 如果提取的意图在预定义列表中，直接返回
         if intent in MEDICAL_INTENTS:
-            return intent
+        return intent
         # 尝试部分匹配
         for intent_name in MEDICAL_INTENTS.keys():
             if intent_name in intent or intent in intent_name:

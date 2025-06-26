@@ -144,7 +144,6 @@ def create_prompt_with_intent_options() -> str:
 对话内容：
 用户问题：{{input_text}}
 系统回答：{{answer_text}}
-实体参数：{{args_text}}
 
 请仔细分析对话内容，按照以下步骤思考：
 1. 理解用户的主要诉求和目的
@@ -160,31 +159,51 @@ def create_prompt_with_intent_options() -> str:
     
     return prompt_template
 
-def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
-    """处理数据并转换为VERL格式"""
+def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any]]:
+    """处理数据并转换为VERL格式，过滤answer_text长度超过2000的样本，并单独保存"""
     processed_data = []
+    filtered_long_answers = []
     prompt_template = create_prompt_with_intent_options()
     
     # 统计意图分布
     intent_counts = {}
+    # 统计query和answer长度
+    query_lengths = []
+    answer_lengths = []
+    prompt_lengths = []
     
     for idx, row in df.iterrows():
         try:
             # 清理输入数据
-            input_text = clean_text(row.get('input', ''))
+            input_text = clean_text(row.get('query', ''))
             answer_text = clean_text(row.get('answer', ''))
             args_text = clean_text(row.get('args', ''))
             
             if not input_text:
                 continue
             
+            # 过滤answer_text过长的样本
+            if len(answer_text) > 2000:
+                filtered_long_answers.append({
+                    'index': idx,
+                    'query': input_text,
+                    'answer': answer_text,
+                    'args': args_text,
+                    'service_intent': row.get('service_intent', '')
+                })
+                continue
+            
+            # 统计长度
+            query_lengths.append(len(input_text))
+            answer_lengths.append(len(answer_text))
+            
             # 解析args字段
             args_dict = parse_args(args_text)
             args_text_formatted = json.dumps(args_dict, ensure_ascii=False) if args_dict else "无"
             
             # 提取意图标签（这里需要根据你的数据实际情况调整）
-            # 使用"服务意图"列
-            intent_text = row.get('服务意图', '')  # 使用"服务意图"列
+            # 使用"service_intent"列
+            intent_text = row.get('service_intent', '')  # 使用"service_intent"列
             intent_label = extract_intent_label(intent_text)
             
             # 统计意图分布
@@ -196,6 +215,7 @@ def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 answer_text=answer_text,
                 args_text=args_text_formatted
             )
+            prompt_lengths.append(len(prompt))
             
             # 创建训练样本（按照test_data_format.py的格式）
             sample = {
@@ -217,13 +237,10 @@ def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
                     }, ensure_ascii=False)
                 },
                 "extra_info": {
-                    "split": "train",
+                    "answer": f"####{intent_label}",
                     "index": idx,
-                    "input_length": len(input_text),
-                    "answer_length": len(answer_text),
-                    "has_entities": bool(args_dict),
-                    "domain": "medical_healthcare",
-                    "ground_truth_intent": intent_label
+                    "question": prompt,
+                    "split": "train"
                 }
             }
             
@@ -238,6 +255,32 @@ def process_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
     for intent_name in sorted(intent_counts.keys()):
         count = intent_counts[intent_name]
         print(f"  {intent_name}: {count} 条")
+    
+    # 保存被过滤掉的长answer_text样本
+    if filtered_long_answers and output_dir is not None:
+        filtered_df = pd.DataFrame(filtered_long_answers)
+        filtered_path = os.path.join(output_dir, "filtered_long_answers.xlsx")
+        filtered_df.to_excel(filtered_path, index=False)
+        print(f"\n被过滤掉的answer_text长度超过2000的样本数: {len(filtered_long_answers)} 条")
+        print(f"已单独保存到: {filtered_path}")
+    elif filtered_long_answers:
+        print(f"\n被过滤掉的answer_text长度超过2000的样本数: {len(filtered_long_answers)} 条 (未保存，因未指定output_dir)")
+    
+    # 打印query和answer长度统计
+    if query_lengths and answer_lengths:
+        print("\n保留样本的query长度统计:")
+        print(f"  最大值: {np.max(query_lengths)}")
+        print(f"  最小值: {np.min(query_lengths)}")
+        print(f"  均值: {np.mean(query_lengths):.2f}")
+        print("保留样本的answer长度统计:")
+        print(f"  最大值: {np.max(answer_lengths)}")
+        print(f"  最小值: {np.min(answer_lengths)}")
+        print(f"  均值: {np.mean(answer_lengths):.2f}")
+        if prompt_lengths:
+            print("保留样本的prompt长度统计:")
+            print(f"  最大值: {np.max(prompt_lengths)}")
+            print(f"  最小值: {np.min(prompt_lengths)}")
+            print(f"  均值: {np.mean(prompt_lengths):.2f}")
     
     return processed_data
 
@@ -285,7 +328,7 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
 def main():
     """主函数"""
     # 配置路径
-    input_file = "/Users/zhangjie/codespace/test/verl/data/intention/sampled_training_data_slot_final.xlsx"
+    input_file = "/Users/zhangjie/codespace/test/verl/data/intention/merged_intent_query_answer_all.xlsx"
     output_dir = "/Users/zhangjie/codespace/test/verl/data/intention"
     
     print("开始处理医疗意图分类数据...")
@@ -305,7 +348,7 @@ def main():
         return
     
     # 检查必要的列
-    required_columns = ['input', 'answer', 'args']
+    required_columns = ['query', 'answer', 'args']
     missing_columns = [col for col in required_columns if col not in df.columns]
     if missing_columns:
         print(f"错误: 缺少必要的列: {missing_columns}")
@@ -313,7 +356,7 @@ def main():
         return
     
     # 处理数据
-    processed_data = process_data(df)
+    processed_data = process_data(df, output_dir=output_dir)
     if not processed_data:
         print("没有有效数据被处理")
         return
