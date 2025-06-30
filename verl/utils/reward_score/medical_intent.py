@@ -113,37 +113,34 @@ def extract_intent_from_response(response_str):
     return None
 
 
+def check_response_format(response_str):
+    """只检查<answer>标签是否存在，不再要求<think>。"""
+    if not response_str or not isinstance(response_str, str):
+        return False
+    response_str = response_str.strip()
+    answer_pattern = r'<answer>.*?</answer>'
+    has_answer = re.search(answer_pattern, response_str, re.DOTALL)
+    return bool(has_answer)
+
 def compute_score(solution_str, ground_truth):
-    """Compute the score for medical intent classification.
-    
-    Args:
-        solution_str (str): The model's response text
-        ground_truth (str): The ground truth intent (either as JSON string or direct intent name)
-        
-    Returns:
-        float: 1.0 if correct format and answer, -0.5 if correct format but wrong answer, -1.0 if wrong format
-    """
+    """只要求<answer>标签存在且内容正确，不再要求<think>。"""
     # Parse ground truth
     if isinstance(ground_truth, str):
         try:
-            # Try to parse as JSON first
             gt_data = json.loads(ground_truth)
             if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
                 ground_truth_intent = gt_data["ground_truth_intent"]
             else:
                 ground_truth_intent = ground_truth
         except json.JSONDecodeError:
-            # If not JSON, treat as direct intent name
             ground_truth_intent = ground_truth
     else:
         ground_truth_intent = ground_truth
-    
-    # Check if response has correct format
+
+    # 只检查<answer>标签
     has_correct_format = check_response_format(solution_str)
-    
-    # Extract predicted intent from model response
     predicted_intent = extract_intent_from_response(solution_str)
-    
+
     if has_correct_format:
         if predicted_intent == ground_truth_intent:
             return 1.0  # 格式正确且答案正确
@@ -151,30 +148,6 @@ def compute_score(solution_str, ground_truth):
             return -0.5  # 格式正确但答案错误
     else:
         return -1.0  # 格式错误
-
-
-def check_response_format(response_str):
-    """Check if the response has the correct format with <think> and <answer> tags.
-    
-    Args:
-        response_str (str): The model's response text
-        
-    Returns:
-        bool: True if format is correct, False otherwise
-    """
-    if not response_str or not isinstance(response_str, str):
-        return False
-    
-    response_str = response_str.strip()
-    
-    # Check for <think> and <answer> tags format
-    think_pattern = r'<think>.*?</think>'
-    answer_pattern = r'<answer>.*?</answer>'
-    
-    has_think = re.search(think_pattern, response_str, re.DOTALL)
-    has_answer = re.search(answer_pattern, response_str, re.DOTALL)
-    
-    return has_think and has_answer
 
 
 def test_reward_calculation():

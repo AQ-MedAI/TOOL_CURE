@@ -128,27 +128,45 @@ def extract_intent_label(intent_text: str) -> str:
     
     return "未知"
 
+# def create_prompt_with_intent_options() -> str:
+#     """创建包含所有意图选项的prompt模板（使用<think>和<answer>标签格式，包含改写后的用户问题）"""
+#     intent_options = []
+#     for intent_name in INTENT_DICT.keys():
+#         intent_options.append(intent_name)
+    
+#     intent_list = "\n".join(intent_options)
+    
+#     prompt_template = f"""用户和助手之间的对话。用户询问医疗相关问题，助手通过分析对话内容来判断用户的意图类型。助手首先在脑海中思考推理过程，然后给出答案。推理过程和答案分别用<think> </think>和<answer> </answer>标签包围，即<think> 推理过程 </think> <answer> 意图名称 </answer>。
+
+# 可选的意图类型：
+# {intent_list}
+
+# 对话内容：
+# 用户问题：{{input_text}}
+# 改写后的用户问题：{{rewrite_query}}
+# 系统回答：{{answer_text}}
+
+# 助手：让我仔细分析这段对话内容。
+
+# <think>"""
+    
+#     return prompt_template
+
 def create_prompt_with_intent_options() -> str:
-    """创建包含所有意图选项的prompt模板（使用<think>和<answer>标签格式）"""
+    """创建极简风格的prompt模板，仅<answer>标签，医学领域从业者视角。"""
     intent_options = []
     for intent_name in INTENT_DICT.keys():
         intent_options.append(intent_name)
-    
-    intent_list = "\n".join(intent_options)
-    
-    prompt_template = f"""用户和助手之间的对话。用户询问医疗相关问题，助手通过分析对话内容来判断用户的意图类型。助手首先在脑海中思考推理过程，然后给出答案。推理过程和答案分别用<think> </think>和<answer> </answer>标签包围，即<think> 推理过程 </think> <answer> 意图名称 </answer>。
-
-可选的意图类型：
-{intent_list}
-
-对话内容：
-用户问题：{{input_text}}
-系统回答：{{answer_text}}
-
-助手：让我仔细分析这段对话内容。
-
-<think>"""
-    
+    intent_list = "、".join(intent_options)
+    prompt_template = (
+    f"你是一个熟悉医学知识的医学领域从业者，请根据用户在对话中的query、上下文改写的query以及模型的回答answer，进行意图识别，可选的意图类型：{intent_list}。\n"
+    "请进行问答QA的意图识别，问题是：\n"
+    "用户问题是：{input_text}\n"
+    "上下文改写后的query是：{rewrite_query}\n"
+    "模型回答是：{answer_text}\n"
+    "请输出意图识别结果。\n"
+    "<answer>"
+)
     return prompt_template
 
 def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any]]:
@@ -168,6 +186,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
         try:
             # 清理输入数据
             input_text = clean_text(row.get('query', ''))
+            rewrite_query = clean_text(row.get('rewrite_query', ''))
             answer_text = clean_text(row.get('answer', ''))
             args_text = clean_text(row.get('args', ''))
             
@@ -179,6 +198,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
                 filtered_long_answers.append({
                     'index': idx,
                     'query': input_text,
+                    'rewrite_query': rewrite_query,
                     'answer': answer_text,
                     'args': args_text,
                     'service_intent': row.get('service_intent', '')
@@ -204,6 +224,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
             # 创建prompt
             prompt = prompt_template.format(
                 input_text=input_text,
+                rewrite_query=rewrite_query,
                 answer_text=answer_text,
                 args_text=args_text_formatted
             )
@@ -223,6 +244,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
                         "ground_truth_intent": intent_label,
                         "context": {
                             "user_input": input_text,
+                            "rewrite_query": rewrite_query,
                             "system_answer": answer_text,
                             "entities": args_dict
                         }
@@ -379,11 +401,13 @@ def show_prompt_example():
     
     # 示例数据
     example_input = "我想查询一下我的医保余额"
+    example_rewrite = "请帮我查医保账户里的余额"
     example_answer = "您可以通过以下方式查询医保余额：1. 登录医保APP 2. 拨打医保服务热线 3. 前往医保服务大厅"
     
     # 生成示例prompt
     example_prompt = prompt_template.format(
         input_text=example_input,
+        rewrite_query=example_rewrite,
         answer_text=example_answer
     )
     
