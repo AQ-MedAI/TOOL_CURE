@@ -1109,10 +1109,21 @@ class RayPPOTrainer:
                         responses = batch.batch["responses"].cpu().numpy()
 
                         # 获取ground truth（根据medical_intent.py的结构）
-                        if "reward_model" in batch.non_tensor_batch and "ground_truth" in batch.non_tensor_batch["reward_model"]:
-                            ground_truths = batch.non_tensor_batch["reward_model"]["ground_truth"]
+                        reward_model = batch.non_tensor_batch.get("reward_model", None)
+                        ground_truths = []
+                        if reward_model is not None:
+                            if isinstance(reward_model, list):
+                                for rm in reward_model:
+                                    if isinstance(rm, dict) and "ground_truth" in rm:
+                                        ground_truths.append(rm["ground_truth"])
+                                    else:
+                                        ground_truths.append(None)
+                            elif isinstance(reward_model, dict) and "ground_truth" in reward_model:
+                                ground_truths = [reward_model["ground_truth"]] * len(uids)
+                            else:
+                                ground_truths = [None] * len(uids)
                         else:
-                            ground_truths = [None] * len(uids)  # fallback
+                            ground_truths = [None] * len(uids)
 
                         prompt_reward_sum = defaultdict(float)
                         prompt_responses = defaultdict(list)
