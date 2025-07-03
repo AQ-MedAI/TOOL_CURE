@@ -141,13 +141,22 @@ def compute_score(solution_str, ground_truth):
     has_correct_format = check_response_format(solution_str)
     predicted_intent = extract_intent_from_response(solution_str)
 
+    format_score = 1.0 if has_correct_format else 0.0
+    accuracy_score = 1.0 if (has_correct_format and predicted_intent == ground_truth_intent) else 0.0
+
     if has_correct_format:
         if predicted_intent == ground_truth_intent:
-            return 1.0  # 格式正确且答案正确
+            final_score = 1.0
         else:
-            return -0.5  # 格式正确但答案错误
+            final_score = -0.5
     else:
-        return -1.0  # 格式错误
+        final_score = -1.0
+
+    return {
+        "score": final_score,
+        "format_score": format_score,
+        "accuracy_score": accuracy_score,
+    }
 
 
 def test_reward_calculation():
@@ -160,49 +169,81 @@ def test_reward_calculation():
             "name": "Correct format and correct answer",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保余额查询</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": 1.0
+            "expected_reward": {
+                "score": 1.0,
+                "format_score": 1.0,
+                "accuracy_score": 1.0,
+            }
         },
         {
             "name": "Correct format but wrong answer",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think><answer>医保报销</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": -0.5
+            "expected_reward": {
+                "score": -0.5,
+                "format_score": 1.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "Wrong format - missing tags",
             "response": "用户询问医保余额查询，这是典型的医保余额查询意图。答案是医保余额查询。",
             "ground_truth": "医保余额查询",
-            "expected_reward": -1.0
+            "expected_reward": {
+                "score": -1.0,
+                "format_score": 0.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "Wrong format - only think tag",
             "response": "<think>用户询问医保余额查询，这是典型的医保余额查询意图。</think>",
             "ground_truth": "医保余额查询",
-            "expected_reward": -1.0
+            "expected_reward": {
+                "score": -1.0,
+                "format_score": 0.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "Wrong format - only answer tag",
             "response": "<answer>医保余额查询</answer>",
             "ground_truth": "医保余额查询",
-            "expected_reward": -1.0
+            "expected_reward": {
+                "score": -1.0,
+                "format_score": 0.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "Empty response",
             "response": "",
             "ground_truth": "医保余额查询",
-            "expected_reward": -1.0
+            "expected_reward": {
+                "score": -1.0,
+                "format_score": 0.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "None response",
             "response": None,
             "ground_truth": "医保余额查询",
-            "expected_reward": -1.0
+            "expected_reward": {
+                "score": -1.0,
+                "format_score": 0.0,
+                "accuracy_score": 0.0,
+            }
         },
         {
             "name": "Correct format with JSON ground truth",
             "response": "<think>用户询问预约挂号，这是典型的预约挂号意图。</think><answer>预约挂号</answer>",
             "ground_truth": '{"ground_truth_intent": "预约挂号"}',
-            "expected_reward": 1.0
+            "expected_reward": {
+                "score": 1.0,
+                "format_score": 1.0,
+                "accuracy_score": 1.0,
+            }
         }
     ]
     
