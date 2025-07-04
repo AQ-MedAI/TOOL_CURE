@@ -1030,6 +1030,7 @@ class RayPPOTrainer:
                     with _timer("reward", timing_raw):
                         # compute reward model score
                         if self.use_rm:
+                            print("DEBUG: batch.non_tensor_batch['reward_model'] =", batch.non_tensor_batch.get("reward_model", None))
                             reward_tensor = self.rm_wg.compute_rm_score(batch)
                             batch = batch.union(reward_tensor)
 
@@ -1096,64 +1097,37 @@ class RayPPOTrainer:
                             reward_tensor, reward_extra_infos_dict = ray.get(future_reward)
                         batch.batch["token_level_scores"] = reward_tensor
 
-                        # Todo: add reward_extra_infos_dict to batch
+                        # TODO: add reward_extra_infos_dict to batch
                         #=======================================================================================================
                         import os
                         import json
                         from collections import defaultdict
 
-                        # 1. 统计每个prompt的5个response的reward和
-                        response_rewards = reward_tensor.sum(dim=1).cpu().numpy()
-                        uids = batch.non_tensor_batch["uid"]
-                        prompts = batch.batch["prompts"].cpu().numpy()
-                        responses = batch.batch["responses"].cpu().numpy()
-
-                        # 获取ground truth（根据medical_intent.py的结构）
+                        # 1. 统计每个uid第一次出现的reward_model索引
+                        uid2reward_idx = {}
                         reward_model = batch.non_tensor_batch.get("reward_model", None)
-                        ground_truths = []
-                        if reward_model is not None:
-                            if isinstance(reward_model, list):
-                                for rm in reward_model:
-                                    if isinstance(rm, dict) and "ground_truth" in rm:
-                                        ground_truths.append(rm["ground_truth"])
-                                    else:
-                                        ground_truths.append(None)
-                            elif isinstance(reward_model, dict) and "ground_truth" in reward_model:
-                                ground_truths = [reward_model["ground_truth"]] * len(uids)
-                            else:
-                                ground_truths = [None] * len(uids)
-                        else:
-                            ground_truths = [None] * len(uids)
-
-                        prompt_reward_sum = defaultdict(float)
-                        prompt_responses = defaultdict(list)
-                        prompt_text = {}
-                        prompt_ground_truth = {}
-
+                        uids = batch.non_tensor_batch["uid"]
                         for i, uid in enumerate(uids):
-                            prompt_reward_sum[uid] += response_rewards[i]
-                            prompt_responses[uid].append(self.tokenizer.decode(responses[i], skip_special_tokens=True))
-                            if uid not in prompt_text:
-                                prompt_text[uid] = self.tokenizer.decode(prompts[i], skip_special_tokens=True)
-                            if uid not in prompt_ground_truth:
-                                # 处理ground truth格式，确保正确记录
-                                gt = ground_truths[i]
-                                if isinstance(gt, str):
-                                    # 尝试解析JSON格式
-                                    try:
-                                        import json
-                                        gt_data = json.loads(gt)
-                                        if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
-                                            prompt_ground_truth[uid] = gt_data["ground_truth_intent"]
-                                        else:
-                                            prompt_ground_truth[uid] = gt
-                                    except json.JSONDecodeError:
-                                        # 如果不是JSON，直接使用字符串
-                                        prompt_ground_truth[uid] = gt
-                                else:
-                                    prompt_ground_truth[uid] = gt
+                            if uid not in uid2reward_idx:
+                                uid2reward_idx[uid] = len(uid2reward_idx)  # 假设reward_model顺序和uid第一次出现顺序一致
 
-                        # 2. 日志打印和写入文件
+                        # 2. 提取ground_truth_intent
+                        prompt_ground_truth = {}
+                        for uid, idx in uid2reward_idx.items():
+                            rm = reward_model[idx]
+                            gt_intent = None
+                            if isinstance(rm, dict) and "ground_truth" in rm:
+                                gt_str = rm["ground_truth"]
+                                if isinstance(gt_str, str):
+                                    try:
+                                        gt_data = json.loads(gt_str)
+                                        if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
+                                            gt_intent = gt_data["ground_truth_intent"]
+                                    except Exception:
+                                        pass
+                            prompt_ground_truth[uid] = gt_intent
+
+                        # 3. 日志打印和写入文件
                         # 从配置文件获取输出路径
                         reward_log_dir = self.config.trainer.get("reward_sum_log_dir", "./reward_logs")
                         reward_log_filename = self.config.trainer.get("reward_sum_log_filename", "reward_sum_log.jsonl")
@@ -1165,35 +1139,19 @@ class RayPPOTrainer:
                         output_file = os.path.join(reward_log_dir, reward_log_filename)
                         
                         with open(output_file, "a", encoding="utf-8") as f:
-                            for prompt_id in prompt_reward_sum:
+                            for prompt_id in prompt_ground_truth:
                                 record = {
-                                    "prompt": prompt_text[prompt_id],
+                                    "prompt": prompt_id,
                                     "ground_truth": prompt_ground_truth[prompt_id],
-                                    "responses": prompt_responses[prompt_id],
-                                    "reward_sum": prompt_reward_sum[prompt_id],
                                     "step": self.global_steps
                                 }
-                                print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n 5个response reward和: {record['reward_sum']:.4f}\n Ground Truth: {record['ground_truth']}")
+                                print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n Ground Truth: {record['ground_truth']}")
                                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+                        # 将reward_model写入文件
+                        with open("/tmp/reward_model_debug.txt", "a", encoding="utf-8") as f:
+                            f.write(str(batch.non_tensor_batch.get("reward_model", None)) + "\n")
                         #=======================================================================================================
-
-
-
-                        print(f"{list(reward_extra_infos_dict.keys())=}")
-                        #===========================================================================================================
-                        # 记录 reward_extra_infos_dict 到 tensorboard
-                        if reward_extra_infos_dict:
-                            for key, value_list in reward_extra_infos_dict.items():
-                                if not value_list:
-                                    continue
-                                # 取均值
-                                mean_val = float(np.mean(value_list))
-                                metrics[f"reward/{key}"] = mean_val
-
-                        # 原有的tensor board记录逻辑 -> 只保留最终的reward
-                        # if reward_extra_infos_dict:
-                        #     batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
-                        #===========================================================================================================
 
 
                         # compute rewards. apply_kl_penalty if available
