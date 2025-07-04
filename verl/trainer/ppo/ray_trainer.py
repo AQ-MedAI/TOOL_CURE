@@ -1138,6 +1138,21 @@ class RayPPOTrainer:
                         # 构建完整的文件路径
                         output_file = os.path.join(reward_log_dir, reward_log_filename)
                         
+                        # 统计每个 prompt 的 reward
+                        prompt2rewards = defaultdict(lambda: defaultdict(list))
+                        uids = batch.non_tensor_batch["uid"]
+                        for i, uid in enumerate(uids):
+                            for k, v in reward_extra_infos_dict.items():
+                                prompt2rewards[uid][k].append(v[i])
+
+                        # 计算均值或和
+                        prompt2reward_stat = {}
+                        for uid, reward_dict in prompt2rewards.items():
+                            prompt2reward_stat[uid] = {}
+                            for k, vlist in reward_dict.items():
+                                prompt2reward_stat[uid][f"{k}_mean"] = float(np.mean(vlist))
+                                prompt2reward_stat[uid][f"{k}_sum"] = float(np.sum(vlist))
+
                         with open(output_file, "a", encoding="utf-8") as f:
                             for prompt_id in prompt_ground_truth:
                                 record = {
@@ -1145,7 +1160,8 @@ class RayPPOTrainer:
                                     "ground_truth": prompt_ground_truth[prompt_id],
                                     "step": self.global_steps
                                 }
-                                print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n Ground Truth: {record['ground_truth']}")
+                                if prompt_id in prompt2reward_stat:
+                                    record.update(prompt2reward_stat[prompt_id])
                                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
                         # 将reward_model写入文件
