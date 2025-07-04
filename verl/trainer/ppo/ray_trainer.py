@@ -1153,10 +1153,18 @@ class RayPPOTrainer:
                                 prompt2reward_stat[uid][f"{k}_mean"] = float(np.mean(vlist))
                                 prompt2reward_stat[uid][f"{k}_sum"] = float(np.sum(vlist))
 
+                        # 构建 uid 到 prompt 内容的映射
+                        uids = batch.non_tensor_batch["uid"]
+                        prompts = batch.non_tensor_batch["raw_prompt"]  # 假设 raw_prompt 存储了 prompt 内容
+                        uid2prompt_text = {}
+                        for uid, prompt_text in zip(uids, prompts):
+                            if uid not in uid2prompt_text:
+                                uid2prompt_text[uid] = prompt_text
+
                         with open(output_file, "a", encoding="utf-8") as f:
                             for prompt_id in prompt_ground_truth:
                                 record = {
-                                    "prompt": prompt_id,
+                                    "prompt": uid2prompt_text.get(prompt_id, prompt_id),  # 优先用真实内容
                                     "ground_truth": prompt_ground_truth[prompt_id],
                                     "step": self.global_steps
                                 }
