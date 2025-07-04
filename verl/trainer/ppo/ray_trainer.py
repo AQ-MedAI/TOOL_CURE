@@ -1178,6 +1178,14 @@ class RayPPOTrainer:
                             pf_ppo_weight_pow=self.config.algorithm.pf_ppo.weight_pow,
                         )
 
+                        # 记录 reward_extra_infos_dict 到 metrics
+                        if reward_extra_infos_dict:
+                            for k, v in reward_extra_infos_dict.items():
+                                if isinstance(v, (list, np.ndarray, torch.Tensor)):
+                                    metrics[f"reward/{k}"] = float(np.mean(v))
+                                else:
+                                    metrics[f"reward/{k}"] = float(v)
+
                     # update critic
                     if self.use_critic:
                         with _timer("update_critic", timing_raw):
