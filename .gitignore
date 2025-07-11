@@ -127,6 +127,8 @@ outputs
 # data process
 verl/data/format_visualize/
 verl/data
+data/format_visualize/
+data/
 
 # 忽略根目录下的所有.sh文件
 /*.sh
