@@ -1098,6 +1098,25 @@ class RayPPOTrainer:
                         batch.batch["token_level_scores"] = reward_tensor
 
                         # TODO: add reward_extra_infos_dict to batch
+                        # === 新增：reward_sum与mask逻辑 ===
+                        sample_reward_sums = {}
+                        uids = batch.non_tensor_batch["uid"]
+                        response_rewards = reward_tensor.sum(dim=1).cpu().numpy()
+                        for i, uid in enumerate(uids):
+                            if uid not in sample_reward_sums:
+                                sample_reward_sums[uid] = 0
+                            sample_reward_sums[uid] += response_rewards[i]
+                        mask_tensor = torch.ones(len(uids), device=reward_tensor.device, dtype=torch.float32)
+                        threshold = self.config.trainer.get("reward_sum_threshold", 0.0)
+                        for i, uid in enumerate(uids):
+                            if sample_reward_sums[uid] < threshold:
+                                mask_tensor[i] = 0.0
+                        batch.batch["grad_mask"] = mask_tensor
+                        masked_ratio = 1.0 - mask_tensor.float().mean().item()
+                        metrics.update({"training/masked_sample_ratio": masked_ratio})
+                        # =============================
+
+                        # TODO: add reward_extra_infos_dict to batch
                         #=======================================================================================================
                         # import os
                         # import json
@@ -1244,6 +1263,7 @@ class RayPPOTrainer:
 
                         #=======================================================================================================
 
+
                         # compute rewards. apply_kl_penalty if available
                         if self.config.algorithm.use_kl_in_reward:
                             batch, kl_metrics = apply_kl_penalty(batch, kl_ctrl=self.kl_ctrl_in_reward, kl_penalty=self.config.algorithm.kl_penalty)
@@ -1279,7 +1299,8 @@ class RayPPOTrainer:
                     # update critic
                     if self.use_critic:
                         with _timer("update_critic", timing_raw):
-                            critic_output = self.critic_wg.update_critic(batch)
+                            # critic_output = self.critic_wg.update_critic(batch)
+                            critic_output = self.critic_wg.update_critic(batch, grad_mask=batch.batch["grad_mask"])
                         critic_output_metrics = reduce_metrics(critic_output.meta_info["metrics"])
                         metrics.update(critic_output_metrics)
 
@@ -1288,7 +1309,8 @@ class RayPPOTrainer:
                         # update actor
                         with _timer("update_actor", timing_raw):
                             batch.meta_info["multi_turn"] = self.config.actor_rollout_ref.rollout.multi_turn.enable
-                            actor_output = self.actor_rollout_wg.update_actor(batch)
+                            # actor_output = self.actor_rollout_wg.update_actor(batch)
+                            actor_output = self.actor_rollout_wg.update_actor(batch, grad_mask=batch.batch["grad_mask"])
                         actor_output_metrics = reduce_metrics(actor_output.meta_info["metrics"])
                         metrics.update(actor_output_metrics)
 

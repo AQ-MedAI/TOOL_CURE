@@ -270,9 +270,12 @@ trainer:
   # The timeout for ray worker group to wait for the register center to be ready
   ray_wait_register_center_timeout: 300
   device: cuda
-  # todo: 指定了样本reward的输出路径
+  # TODO: 指定了样本reward的输出路径
   reward_sum_log_dir: "/Users/zhangjie/codespace/test/logs/reward_summary"  # 指定输出目录
   reward_sum_log_filename: "medical_intent_reward_sum.jsonl"  # 指定文件名
+  # TODO: 指定了reward的阈值
+  # 如果reward_sum大于该阈值，则认为是一个好的样本，参与梯度更新
+  reward_sum_threshold: 0.0  # 可配置的阈值，默认为0
 
 ray_init:
   num_cpus: null # `None` means using all CPUs, which might cause hang if limited in systems like SLURM. Please set to a number allowed then.

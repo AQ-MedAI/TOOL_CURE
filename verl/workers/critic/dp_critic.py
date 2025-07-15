@@ -181,7 +181,11 @@ class DataParallelPPOCritic(BasePPOCritic):
         self.critic_module.train()
         metrics = {}
 
-        select_keys = ["input_ids", "responses", "attention_mask", "position_ids", "values", "returns"]
+        # select_keys = ["input_ids", "responses", "attention_mask", "position_ids", "values", "returns"]
+
+        # TODO：确保包含grad_mask
+        select_keys = ["input_ids", "responses", "attention_mask", "position_ids", "values", "returns", "grad_mask"]
+
         batch = data.select(batch_keys=select_keys).batch
         has_multi_modal_inputs = "multi_modal_inputs" in data.non_tensor_batch.keys()
 
@@ -236,13 +240,27 @@ class DataParallelPPOCritic(BasePPOCritic):
                         cliprange_value=self.config.cliprange_value,
                         loss_agg_mode=self.config.loss_agg_mode,
                     )
-                    if self.config.use_dynamic_bsz:
-                        # relative to the dynamic bsz
-                        loss = vf_loss * (len(data) / self.config.ppo_mini_batch_size)
-                    else:
-                        loss = vf_loss / self.gradient_accumulation
+                    # if self.config.use_dynamic_bsz:
+                    #     # relative to the dynamic bsz
+                    #     loss = vf_loss * (len(data) / self.config.ppo_mini_batch_size)
+                    # else:
+                    #     loss = vf_loss / self.gradient_accumulation
 
-                    loss.backward()
+                    # loss.backward()
+
+                    # TODO：应用grad_mask
+                    if "grad_mask" in data:
+                        grad_mask = data["grad_mask"]
+                        grad_mask = grad_mask.view(-1, 1).expand_as(vf_loss)
+                        vf_loss = vf_loss * grad_mask
+                    
+                    # 计算归一化损失（考虑有效样本数）
+                    if self.config.use_dynamic_bsz:
+                        valid_count = grad_mask.sum() if "grad_mask" in data else len(data)
+                        loss = vf_loss.sum() / (valid_count + 1e-8) * (len(data) / self.config.ppo_mini_batch_size)
+                    else:
+                        valid_count = grad_mask.sum() if "grad_mask" in data else len(data)
+                        loss = vf_loss.sum() / (valid_count + 1e-8) / self.gradient_accumulation
 
                     data = {
                         "critic/vf_loss": vf_loss.detach().item(),

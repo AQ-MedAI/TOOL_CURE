@@ -311,7 +311,12 @@ def evaluate_accuracy(parquet_path):
     # 计算召回率相关指标
     metrics = calculate_metrics(all_true_labels, all_predicted_labels)
     
+    # 计算样本级别准确率
     sample_accuracy = correct_samples / total_samples if total_samples > 0 else 0
+    
+    # 将样本级别准确率添加到metrics中
+    metrics['accuracy'] = sample_accuracy
+    
     results_df = pd.DataFrame(sample_results)
     return sample_accuracy, results_df, error_samples, correct_samples_list, format_error_samples, error_count, total_samples, total_responses_processed, metrics
 
@@ -340,6 +345,7 @@ if __name__ == "__main__":
         print(f"\n{'='*50}")
         print(f"OVERALL METRICS")
         print(f"{'='*50}")
+        print(f"Overall Accuracy: {metrics['accuracy']:.4f} ({metrics['accuracy']*100:.2f}%)")
         print(f"Overall Precision: {metrics['micro']['precision']:.4f} ({metrics['micro']['precision']*100:.2f}%)")
         print(f"Overall Recall: {metrics['micro']['recall']:.4f} ({metrics['micro']['recall']*100:.2f}%)")
         print(f"Overall F1-Score: {metrics['micro']['f1']:.4f} ({metrics['micro']['f1']*100:.2f}%)")
