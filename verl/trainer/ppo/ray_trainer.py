@@ -1299,8 +1299,8 @@ class RayPPOTrainer:
                     # update critic
                     if self.use_critic:
                         with _timer("update_critic", timing_raw):
-                            # critic_output = self.critic_wg.update_critic(batch)
-                            critic_output = self.critic_wg.update_critic(batch, grad_mask=batch.batch["grad_mask"])
+                            critic_output = self.critic_wg.update_critic(batch)
+                            # critic_output = self.critic_wg.update_critic(batch, grad_mask=batch.batch["grad_mask"])
                         critic_output_metrics = reduce_metrics(critic_output.meta_info["metrics"])
                         metrics.update(critic_output_metrics)
 
@@ -1309,8 +1309,8 @@ class RayPPOTrainer:
                         # update actor
                         with _timer("update_actor", timing_raw):
                             batch.meta_info["multi_turn"] = self.config.actor_rollout_ref.rollout.multi_turn.enable
-                            # actor_output = self.actor_rollout_wg.update_actor(batch)
-                            actor_output = self.actor_rollout_wg.update_actor(batch, grad_mask=batch.batch["grad_mask"])
+                            actor_output = self.actor_rollout_wg.update_actor(batch)
+                            # actor_output = self.actor_rollout_wg.update_actor(batch, grad_mask=batch.batch["grad_mask"])
                         actor_output_metrics = reduce_metrics(actor_output.meta_info["metrics"])
                         metrics.update(actor_output_metrics)
 

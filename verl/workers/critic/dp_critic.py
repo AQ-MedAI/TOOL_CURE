@@ -262,6 +262,8 @@ class DataParallelPPOCritic(BasePPOCritic):
                         valid_count = grad_mask.sum() if "grad_mask" in data else len(data)
                         loss = vf_loss.sum() / (valid_count + 1e-8) / self.gradient_accumulation
 
+                    loss.backward()
+
                     data = {
                         "critic/vf_loss": vf_loss.detach().item(),
                         "critic/vf_clipfrac": vf_clipfrac.detach().item(),

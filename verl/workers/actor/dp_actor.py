@@ -320,7 +320,10 @@ class DataParallelPPOActor(BasePPOActor):
         temperature = data.meta_info["temperature"]  # temperature must be in the data.meta_info to avoid silent error
         multi_turn = data.meta_info.get("multi_turn", False)
 
-        select_keys = ["responses", "input_ids", "attention_mask", "position_ids", "old_log_probs", "advantages"]
+        # select_keys = ["responses", "input_ids", "attention_mask", "position_ids", "old_log_probs", "advantages"]
+        # TODO：修改select_keys，添加grad_mask
+        select_keys = ["responses", "input_ids", "attention_mask", "position_ids", "old_log_probs", "advantages", "grad_mask"]  # 添加grad_mask
+
         if multi_turn:
             select_keys.append("loss_mask")
         if self.config.use_kl_loss:
@@ -373,6 +376,13 @@ class DataParallelPPOActor(BasePPOActor):
                     old_log_prob = data["old_log_probs"]
                     advantages = data["advantages"]
 
+                    # TODO：获取梯度掩码
+                    # ======================
+                    grad_mask = data["grad_mask"]  # 新增：获取grad_mask
+                    response_mask = response_mask * grad_mask.unsqueeze(-1)  # 新增：应用掩码
+                    # ======================
+
+
                     clip_ratio = self.config.clip_ratio
                     clip_ratio_low = self.config.clip_ratio_low if self.config.clip_ratio_low is not None else clip_ratio
                     clip_ratio_high = self.config.clip_ratio_high if self.config.clip_ratio_high is not None else clip_ratio
@@ -398,23 +408,69 @@ class DataParallelPPOActor(BasePPOActor):
                         loss_agg_mode=loss_agg_mode,
                     )
 
-                    if entropy_coeff != 0:
-                        entropy_loss = agg_loss(loss_mat=entropy, loss_mask=response_mask, loss_agg_mode=loss_agg_mode)
 
+                    # if entropy_coeff != 0:
+                    #     entropy_loss = agg_loss(loss_mat=entropy, loss_mask=response_mask, loss_agg_mode=loss_agg_mode)
+
+                    # TODO：
+                    # ======================        
+                    if entropy_coeff != 0:
+                        entropy_loss = agg_loss(
+                            loss_mat=entropy * grad_mask.unsqueeze(-1),  # 新增：应用掩码
+                            loss_mask=response_mask,
+                            loss_agg_mode=loss_agg_mode
+                        )
+                    # ======================        
+                    
                         # compute policy loss
                         policy_loss = pg_loss - entropy_loss * entropy_coeff
                     else:
                         policy_loss = pg_loss
 
+
+
+                    # if self.config.use_kl_loss:
+                    #     ref_log_prob = data["ref_log_prob"]
+                    #     # compute kl loss
+                    #     kld = kl_penalty(logprob=log_prob, ref_logprob=ref_log_prob, kl_penalty=self.config.kl_loss_type)
+                    #     kl_loss = agg_loss(loss_mat=kld, loss_mask=response_mask, loss_agg_mode=loss_agg_mode)
+
+                    #     policy_loss = policy_loss + kl_loss * self.config.kl_loss_coef
+                    #     metrics["actor/kl_loss"] = kl_loss.detach().item()
+                    #     metrics["actor/kl_coef"] = self.config.kl_loss_coef
+
+
+                    # TODO：
                     if self.config.use_kl_loss:
                         ref_log_prob = data["ref_log_prob"]
                         # compute kl loss
-                        kld = kl_penalty(logprob=log_prob, ref_logprob=ref_log_prob, kl_penalty=self.config.kl_loss_type)
+                        # 计算KL散度时应用掩码
+                        kld = kl_penalty(
+                            logprob=log_prob * grad_mask.unsqueeze(-1),  # 新增：应用掩码
+                            ref_logprob=ref_log_prob * grad_mask.unsqueeze(-1),  # 新增：应用掩码
+                            kl_penalty=self.config.kl_loss_type
+                        )
                         kl_loss = agg_loss(loss_mat=kld, loss_mask=response_mask, loss_agg_mode=loss_agg_mode)
 
                         policy_loss = policy_loss + kl_loss * self.config.kl_loss_coef
                         metrics["actor/kl_loss"] = kl_loss.detach().item()
                         metrics["actor/kl_coef"] = self.config.kl_loss_coef
+
+
+
+                    # TODO：计算策略损失时考虑有效样本数
+                    # ==================================
+                    if "grad_mask" in data:
+                        valid_count = grad_mask.sum()  # 新增：计算有效样本数
+                        if valid_count > 0:
+                            # 只计算未被mask的样本的损失
+                            pg_loss = pg_loss * (len(data) / valid_count)
+                            if entropy_coeff != 0:
+                                entropy_loss = entropy_loss * (len(data) / valid_count)
+                            if self.config.use_kl_loss:
+                                kl_loss = kl_loss * (len(data) / valid_count)
+                    # ==================================
+
 
                     if self.config.use_dynamic_bsz:
                         # relative to the dynamic bsz
