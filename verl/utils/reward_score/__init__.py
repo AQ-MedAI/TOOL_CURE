@@ -83,6 +83,14 @@ def default_compute_score(data_source, solution_str, ground_truth, extra_info=No
         from . import medical_intent
 
         res = medical_intent.compute_score(solution_str, ground_truth)
+    elif data_source == "multiwoz_intent_dataset":
+        from . import multiwoz_Intent_without_think
+
+        res = multiwoz_Intent_without_think.compute_score(solution_str, ground_truth)
+    elif data_source == "metatool_tool_selection":
+        from . import metatool_intent
+
+        res = metatool_intent.compute_score(solution_str, ground_truth)
     else:
         raise NotImplementedError(f"Reward function is not implemented for {data_source=}")
 

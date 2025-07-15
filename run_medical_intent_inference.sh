@@ -13,7 +13,8 @@ python3 -m verl.trainer.main_generation \
     trainer.n_gpus_per_node=4 \
     data.path=$data_path \
     data.prompt_key=prompt \
-    data.n_samples=1 \
+    data.n_samples=5 \
+    data.batch_size=32 \
     data.output_path=$save_path \
     model.path=$model_path \
     rollout.temperature=1.0 \

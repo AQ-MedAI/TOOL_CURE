@@ -114,13 +114,15 @@ def extract_intent_from_response(response_str):
 
 
 def check_response_format(response_str):
-    """只检查<answer>标签是否存在，不再要求<think>。"""
+    """检查<think>和<answer>标签是否都存在。"""
     if not response_str or not isinstance(response_str, str):
         return False
     response_str = response_str.strip()
+    think_pattern = r'<think>.*?</think>'
     answer_pattern = r'<answer>.*?</answer>'
+    has_think = re.search(think_pattern, response_str, re.DOTALL)
     has_answer = re.search(answer_pattern, response_str, re.DOTALL)
-    return bool(has_answer)
+    return bool(has_think and has_answer)
 
 def compute_score(solution_str, ground_truth):
     """只要求<answer>标签存在且内容正确，不再要求<think>。"""

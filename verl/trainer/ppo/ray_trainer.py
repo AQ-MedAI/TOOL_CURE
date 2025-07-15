@@ -1099,6 +1099,73 @@ class RayPPOTrainer:
 
                         # TODO: add reward_extra_infos_dict to batch
                         #=======================================================================================================
+                        # import os
+                        # import json
+                        # from collections import defaultdict
+
+                        # # 1. 统计每个uid第一次出现的reward_model索引（保持第一个版本的正确逻辑）
+                        # uid2reward_idx = {}
+                        # reward_model = batch.non_tensor_batch.get("reward_model", None)
+                        # uids = batch.non_tensor_batch["uid"]
+                        # for i, uid in enumerate(uids):
+                        #     if uid not in uid2reward_idx:
+                        #         uid2reward_idx[uid] = len(uid2reward_idx)  # 假设reward_model顺序和uid第一次出现顺序一致
+
+                        # # 2. 提取ground_truth_intent（保持第一个版本的正确逻辑）
+                        # prompt_ground_truth = {}
+                        # for uid, idx in uid2reward_idx.items():
+                        #     rm = reward_model[idx]
+                        #     gt_intent = None
+                        #     if isinstance(rm, dict) and "ground_truth" in rm:
+                        #         gt_str = rm["ground_truth"]
+                        #         if isinstance(gt_str, str):
+                        #             try:
+                        #                 gt_data = json.loads(gt_str)
+                        #                 if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
+                        #                     gt_intent = gt_data["ground_truth_intent"]
+                        #             except Exception:
+                        #                 pass
+                        #     prompt_ground_truth[uid] = gt_intent
+
+                        # # 3. 计算reward_sum（采用第二个版本的正确逻辑）
+                        # response_rewards = reward_tensor.sum(dim=1).cpu().numpy()
+                        # prompts = batch.batch["prompts"].cpu().numpy()
+                        # responses = batch.batch["responses"].cpu().numpy()
+
+                        # # 4. 统计每个prompt的信息
+                        # prompt_reward_sum = defaultdict(float)
+                        # prompt_responses = defaultdict(list)
+                        # prompt_text = {}
+
+                        # for i, uid in enumerate(uids):
+                        #     prompt_reward_sum[uid] += response_rewards[i]
+                        #     prompt_responses[uid].append(self.tokenizer.decode(responses[i], skip_special_tokens=True))
+                        #     if uid not in prompt_text:
+                        #         prompt_text[uid] = self.tokenizer.decode(prompts[i], skip_special_tokens=True)
+
+                        # # 5. 日志打印和写入文件
+                        # # 从配置文件获取输出路径
+                        # reward_log_dir = self.config.trainer.get("reward_sum_log_dir", "./reward_logs")
+                        # reward_log_filename = self.config.trainer.get("reward_sum_log_filename", "reward_sum_log.jsonl")
+
+                        # # 确保目录存在
+                        # os.makedirs(reward_log_dir, exist_ok=True)
+
+                        # # 构建完整的文件路径
+                        # output_file = os.path.join(reward_log_dir, reward_log_filename)
+
+                        # with open(output_file, "a", encoding="utf-8") as f:
+                        #     for prompt_id in prompt_reward_sum:
+                        #         record = {
+                        #             "prompt": prompt_text[prompt_id],
+                        #             "ground_truth": prompt_ground_truth.get(prompt_id, None),  # 使用get方法避免KeyError
+                        #             "responses": prompt_responses[prompt_id],
+                        #             "reward_sum": float(prompt_reward_sum[prompt_id]),  # 确保是Python float类型
+                        #             "step": self.global_steps
+                        #         }
+                        #         print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n 5个response reward和: {record['reward_sum']:.4f}\n Ground Truth: {record['ground_truth']}")
+                        #         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
                         import os
                         import json
                         from collections import defaultdict
@@ -1109,50 +1176,73 @@ class RayPPOTrainer:
                         uids = batch.non_tensor_batch["uid"]
                         for i, uid in enumerate(uids):
                             if uid not in uid2reward_idx:
-                                uid2reward_idx[uid] = len(uid2reward_idx)  # 假设reward_model顺序和uid第一次出现顺序一致
+                                uid2reward_idx[uid] = i  # 使用第一次出现的实际索引位置
 
-                        # 2. 提取ground_truth_intent
+                        # 2. 计算reward_sum
+                        response_rewards = reward_tensor.sum(dim=1).cpu().numpy()
+                        prompts = batch.batch["prompts"].cpu().numpy()
+                        responses = batch.batch["responses"].cpu().numpy()
+
+                        # 3. 统计每个prompt的信息，确保数据一致性
+                        prompt_reward_sum = defaultdict(float)
+                        prompt_responses = defaultdict(list)
+                        prompt_text = {}
                         prompt_ground_truth = {}
-                        for uid, idx in uid2reward_idx.items():
-                            rm = reward_model[idx]
-                            gt_intent = None
-                            if isinstance(rm, dict) and "ground_truth" in rm:
-                                gt_str = rm["ground_truth"]
-                                if isinstance(gt_str, str):
-                                    try:
-                                        gt_data = json.loads(gt_str)
-                                        if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
-                                            gt_intent = gt_data["ground_truth_intent"]
-                                    except Exception:
-                                        pass
-                            prompt_ground_truth[uid] = gt_intent
 
-                        # 3. 日志打印和写入文件
+                        for i, uid in enumerate(uids):
+                            # 累加reward
+                            prompt_reward_sum[uid] += response_rewards[i]
+                            
+                            # 收集responses
+                            prompt_responses[uid].append(self.tokenizer.decode(responses[i], skip_special_tokens=True))
+                            
+                            # 记录prompt文本（只记录第一次出现的）
+                            if uid not in prompt_text:
+                                prompt_text[uid] = self.tokenizer.decode(prompts[i], skip_special_tokens=True)
+                            
+                            # 记录ground truth（只记录第一次出现的，使用第一次出现的索引）
+                            if uid not in prompt_ground_truth:
+                                first_idx = uid2reward_idx[uid]  # 使用第一次出现的索引
+                                rm = None
+                                if reward_model is not None and first_idx < len(reward_model):
+                                    rm = reward_model[first_idx]
+                                
+                                gt_intent = None
+                                if isinstance(rm, dict) and "ground_truth" in rm:
+                                    gt_str = rm["ground_truth"]
+                                    if isinstance(gt_str, str):
+                                        try:
+                                            gt_data = json.loads(gt_str)
+                                            if isinstance(gt_data, dict) and "ground_truth_intent" in gt_data:
+                                                gt_intent = gt_data["ground_truth_intent"]
+                                        except Exception:
+                                            pass
+                                prompt_ground_truth[uid] = gt_intent
+
+                        # 4. 日志打印和写入文件
                         # 从配置文件获取输出路径
                         reward_log_dir = self.config.trainer.get("reward_sum_log_dir", "./reward_logs")
                         reward_log_filename = self.config.trainer.get("reward_sum_log_filename", "reward_sum_log.jsonl")
-                        
+
                         # 确保目录存在
                         os.makedirs(reward_log_dir, exist_ok=True)
-                        
+
                         # 构建完整的文件路径
                         output_file = os.path.join(reward_log_dir, reward_log_filename)
-                        
+
                         with open(output_file, "a", encoding="utf-8") as f:
-                            for prompt_id in prompt_ground_truth:
+                            for prompt_id in prompt_reward_sum:
                                 record = {
-                                    "prompt": prompt_id,
+                                    "prompt": prompt_text[prompt_id],
                                     "ground_truth": prompt_ground_truth[prompt_id],
+                                    "responses": prompt_responses[prompt_id],
+                                    "reward_sum": float(prompt_reward_sum[prompt_id]),
                                     "step": self.global_steps
                                 }
-                                print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n Ground Truth: {record['ground_truth']}")
+                                print(f"[统计] Step {self.global_steps} - Prompt: {record['prompt'][:100]}...\n 5个response reward和: {record['reward_sum']:.4f}\n Ground Truth: {record['ground_truth']}")
                                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-                        # 将reward_model写入文件
-                        with open("/tmp/reward_model_debug.txt", "a", encoding="utf-8") as f:
-                            f.write(str(batch.non_tensor_batch.get("reward_model", None)) + "\n")
                         #=======================================================================================================
-
 
                         # compute rewards. apply_kl_penalty if available
                         if self.config.algorithm.use_kl_in_reward:
@@ -1177,6 +1267,14 @@ class RayPPOTrainer:
                             pf_ppo_reweight_method=self.config.algorithm.pf_ppo.reweight_method,
                             pf_ppo_weight_pow=self.config.algorithm.pf_ppo.weight_pow,
                         )
+
+                        # 记录 reward_extra_infos_dict 到 metrics
+                        if reward_extra_infos_dict:
+                            for k, v in reward_extra_infos_dict.items():
+                                if isinstance(v, (list, np.ndarray, torch.Tensor)):
+                                    metrics[f"reward/{k}"] = float(np.mean(v))
+                                else:
+                                    metrics[f"reward/{k}"] = float(v)
 
                     # update critic
                     if self.use_critic:

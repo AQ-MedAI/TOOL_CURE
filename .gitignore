@@ -126,9 +126,16 @@ outputs
 
 # data process
 verl/data/format_visualize/
+<<<<<<< HEAD
 verl/data
 data/format_visualize/
 data/
+=======
+verl/data/
+data/format_visualize/
+data/
+data/intention/medical_intent_reward_sum.jsonl
+>>>>>>> f4f5930dc6e1acc14ebde66594ffb55e43aec43f
 
 # 忽略根目录下的所有.sh文件
 /*.sh

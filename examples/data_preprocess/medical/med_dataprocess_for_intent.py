@@ -128,45 +128,37 @@ def extract_intent_label(intent_text: str) -> str:
     
     return "未知"
 
-# def create_prompt_with_intent_options() -> str:
-#     """创建包含所有意图选项的prompt模板（使用<think>和<answer>标签格式，包含改写后的用户问题）"""
-#     intent_options = []
-#     for intent_name in INTENT_DICT.keys():
-#         intent_options.append(intent_name)
-    
-#     intent_list = "\n".join(intent_options)
-    
-#     prompt_template = f"""用户和助手之间的对话。用户询问医疗相关问题，助手通过分析对话内容来判断用户的意图类型。助手首先在脑海中思考推理过程，然后给出答案。推理过程和答案分别用<think> </think>和<answer> </answer>标签包围，即<think> 推理过程 </think> <answer> 意图名称 </answer>。
-
-# 可选的意图类型：
-# {intent_list}
-
-# 对话内容：
-# 用户问题：{{input_text}}
-# 改写后的用户问题：{{rewrite_query}}
-# 系统回答：{{answer_text}}
-
-# 助手：让我仔细分析这段对话内容。
-
-# <think>"""
-    
-#     return prompt_template
-
 def create_prompt_with_intent_options() -> str:
-    """创建极简风格的prompt模板，仅<answer>标签，医学领域从业者视角。"""
+    """创建包含所有意图选项的prompt模板（使用<think>和<answer>标签格式，包含改写后的用户问题）"""
     intent_options = []
     for intent_name in INTENT_DICT.keys():
         intent_options.append(intent_name)
-    intent_list = "、".join(intent_options)
-    prompt_template = (
-    f"你是一个熟悉医学知识的医学领域从业者，请根据用户在对话中的query、上下文改写的query以及模型的回答answer，进行意图识别，可选的意图类型：{intent_list}。\n"
-    "请进行问答QA的意图识别，问题是：\n"
-    "用户问题是：{input_text}\n"
-    "上下文改写后的query是：{rewrite_query}\n"
-    "模型回答是：{answer_text}\n"
-    "请输出意图识别结果。\n"
-    "<answer>"
-)
+    
+    intent_list = "|".join(intent_options)
+    
+    prompt_template = f"""# 医疗意图分类任务
+
+## 任务说明
+基于以下三个输入要素：
+1. 用户原始问题
+2. 改写后的问题
+3. 系统回答（用户问题解答）
+请分析用户意图并从给定的意图列表中选择最匹配的类型。
+
+## 可选意图类型
+[{intent_list}]
+
+## 分析对象
+用户问题：{{input_text}}
+改写后的问题：{{rewrite_query}}
+系统回答：{{answer_text}}
+
+## 输出格式要求
+**必须严格使用以下XML标签输出结果**：
+```xml
+<answer>意图名称</answer>
+```"""
+    
     return prompt_template
 
 def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any]]:
@@ -254,7 +246,7 @@ def process_data(df: pd.DataFrame, output_dir: str = None) -> List[Dict[str, Any
                     "answer": f"<answer>{intent_label}</answer>",
                     "index": idx,
                     "question": prompt,
-                    "split": "train"
+                    "split": "unknown"
                 }
             }
             
@@ -315,8 +307,14 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
     
     df = pd.DataFrame(df_data)
     
-    # 随机分割训练集和测试集
-    train_df, test_df = train_test_split(df, test_size=0.2, random_state=None, shuffle=True)
+    # 随机分割训练集和测试集 (80% 训练, 20% 测试)
+    train_df, test_df = train_test_split(df, test_size=0.2, random_state=42, shuffle=True)
+    
+    # 更新split字段
+    for idx in train_df.index:
+        train_df.loc[idx, 'extra_info']['split'] = 'train'
+    for idx in test_df.index:
+        test_df.loc[idx, 'extra_info']['split'] = 'test'
     
     # 保存为parquet格式
     train_parquet_path = os.path.join(output_dir, "train.parquet")
@@ -325,8 +323,8 @@ def save_data(data: List[Dict[str, Any]], output_dir: str):
     test_df.to_parquet(test_parquet_path, index=False)
     
     print(f"\n数据保存完成:")
-    print(f"训练集: {train_parquet_path} ({len(train_df)} 条)")
-    print(f"测试集: {test_parquet_path} ({len(test_df)} 条)")
+    print(f"训练集: {train_parquet_path} ({len(train_df)} 条, {len(train_df)/len(df)*100:.1f}%)")
+    print(f"测试集: {test_parquet_path} ({len(test_df)} 条, {len(test_df)/len(df)*100:.1f}%)")
     
     # 保存为Excel格式（训练集和测试集放在同一个文件的不同sheet中，五列，json格式）
     excel_path = os.path.join(output_dir, "medical_intent_data.xlsx")
@@ -349,7 +347,7 @@ def main():
     print(f"输入文件: {input_file}")
     print(f"输出目录: {output_dir}")
     print("注意: 使用新的<think>和<answer>标签格式")
-    
+
     # 检查输入文件
     if not os.path.exists(input_file):
         print(f"错误: 输入文件 {input_file} 不存在")
@@ -389,6 +387,7 @@ def main():
     print("  - 使用input、answer、args三个字段")
     print("  - 支持实体参数解析")
     print("  - 按照test_data_format.py的格式输出")
+    print("  - 数据按80%训练集、20%测试集划分")
     print("可以使用以下训练脚本开始训练:")
     print("  - train_medical_intent_extreme.sh (最保守配置)")
     print("  - train_medical_intent_conservative.sh (保守配置)")
@@ -413,11 +412,6 @@ def show_prompt_example():
     
     print(example_prompt)
     print("\n=== 期望的输出格式 ===")
-    print("<think>")
-    print("用户询问如何查询医保余额，这是一个典型的医保余额查询意图。")
-    print("系统回答提供了多种查询方式，包括APP、电话和现场查询。")
-    print("根据可选意图类型列表，最匹配的意图是'医保余额查询'。")
-    print("</think>")
     print("<answer>医保余额查询</answer>")
 
 if __name__ == "__main__":
