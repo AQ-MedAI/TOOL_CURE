@@ -91,6 +91,14 @@ def default_compute_score(data_source, solution_str, ground_truth, extra_info=No
         from . import metatool_intent
 
         res = metatool_intent.compute_score(solution_str, ground_truth)
+    elif data_source == "hermes_func_calling":
+        from . import hermes_intent
+
+        res = hermes_intent.compute_score(solution_str, ground_truth)
+    elif data_source == "rlla_func_calling":
+        from . import rlla_intent
+
+        res = rlla_intent.compute_score(solution_str, ground_truth)
     else:
         raise NotImplementedError(f"Reward function is not implemented for {data_source=}")
 

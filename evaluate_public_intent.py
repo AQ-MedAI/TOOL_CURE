@@ -321,7 +321,7 @@ def evaluate_accuracy(parquet_path):
     return sample_accuracy, results_df, error_samples, correct_samples_list, format_error_samples, error_count, total_samples, total_responses_processed, metrics
 
 if __name__ == "__main__":
-    input_parquet = "/ossfs/workspace/verl/data/metatool/infer_test_for_test_qwen3_8b_nothought_filtered_easy_norm_2epoch.parquet"
+    input_parquet = "/ossfs/workspace/verl/data/IP_intent/test_single_tool_7b_naive.parquet"
     sample_accuracy, detailed_results, error_samples, correct_samples_list, format_error_samples, error_count, total_samples, total_responses, metrics = evaluate_accuracy(input_parquet)
     
     # 获取输出文件路径

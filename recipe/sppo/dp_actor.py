@@ -55,46 +55,6 @@ def compute_sppo_loss(
 
     return loss, log_ratios, scaled_rewards
 
-# TODO：修改损失计算函数，支持grad_mask
-def compute_sppo_loss(
-    old_log_prob: torch.Tensor,  # (bs, seq_len)
-    log_prob: torch.Tensor,      # (bs, seq_len)
-    rewards: torch.Tensor,       # (bs,)
-    response_mask: torch.Tensor, # (bs, seq_len)
-    grad_mask: torch.Tensor,     # 新增grad_mask参数 (bs,)
-    eta: float = 1.0,
-    loss_agg_mode: str = "token-mean",
-):
-    """
-    SPPO Loss computation with gradient mask support.
-    """
-    # Compute log-ratios over masked tokens
-    log_prob_sum = (log_prob * response_mask).sum(dim=1)  # (bs,)
-    old_log_prob_sum = (old_log_prob * response_mask).sum(dim=1)  # (bs,)
-    log_ratios = log_prob_sum - old_log_prob_sum  # (bs,)
-
-    scaled_rewards = eta * rewards
-    loss_vec = (log_ratios - scaled_rewards) ** 2  # (bs,)
-    
-    # 应用grad_mask：被mask的样本损失设为0
-    loss_vec = loss_vec * grad_mask
-
-    if loss_agg_mode == "token-mean":
-        # 创建样本mask：过滤掉没有有效token的样本
-        sample_mask = response_mask.any(dim=1).float()  # (bs,)
-        
-        # 结合grad_mask和sample_mask
-        combined_mask = sample_mask * grad_mask
-        
-        # 计算有效样本数（避免除0）
-        valid_samples = combined_mask.sum()
-        
-        if valid_samples > 0:
-            loss = (loss_vec * combined_mask).sum() / valid_samples
-        else:
-            loss = torch.tensor(0.0, device=loss_vec.device)
-
-    return loss, log_ratios, scaled_rewards
 
 class DataParallelSPPOActor(DataParallelPPOActor):
     @GPUMemoryLogger(role="dp actor", logger=logger)
@@ -175,22 +135,11 @@ class DataParallelSPPOActor(DataParallelPPOActor):
                         calculate_entropy = True
                     entropy, log_prob = self._forward_micro_batch(micro_batch=data, temperature=temperature, calculate_entropy=calculate_entropy)
 
-                    # pg_loss, log_ratios, preference = compute_sppo_loss(
-                    #     old_log_prob=old_log_prob,
-                    #     log_prob=log_prob,
-                    #     rewards=rewards,
-                    #     response_mask=response_mask,
-                    #     eta=eta,
-                    #     loss_agg_mode=loss_agg_mode,
-                    # )
-
-                    # TODO：修改损失计算函数，添加grad_mask参数
                     pg_loss, log_ratios, preference = compute_sppo_loss(
                         old_log_prob=old_log_prob,
                         log_prob=log_prob,
                         rewards=rewards,
                         response_mask=response_mask,
-                        grad_mask=grad_mask,  # 新增grad_mask参数
                         eta=eta,
                         loss_agg_mode=loss_agg_mode,
                     )
