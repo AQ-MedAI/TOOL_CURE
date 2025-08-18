@@ -338,7 +338,7 @@ def get_output_paths(parquet_path):
     return output_paths
 
 if __name__ == "__main__":
-    input_parquet = "/ossfs/workspace/verl/data/rlla_intent/metatool_OOD_8b_ADS_5epoch.parquet"
+    input_parquet = "/ossfs/workspace/verl/data/rlla_intent/test_for_test_7b_wo_Guard_15epoch.parquet"
     sample_accuracy, detailed_results, error_samples, correct_samples_list, format_error_samples, error_count, total_samples, total_responses, metrics = evaluate_accuracy(input_parquet)
     
     # 获取输出文件路径
