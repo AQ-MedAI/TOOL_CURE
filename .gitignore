@@ -117,25 +117,24 @@ ENV/
 # data
 *.parquet
 
-
 # local logs
 logs
 log
-outputs
+
+# Keep root-level README and requirements and step scripts in repo root
+# Ignore all other single files in repo root, but keep directories
+/*   
+# 默认忽略仓库根目录下的所有内容（包括文件和目录）。
+!README.md
+!requirements.txt
+!step*.sh
+!step*.py
+!*/
+# 重新允许根目录下的所有子目录被追踪（目录里的文件是否忽略再看后面的规则）。
 
 
 # data process
-verl/data/format_visualize/
-<<<<<<< HEAD
-verl/data
-data/format_visualize/
-data/
-=======
 verl/data/
-data/format_visualize/
 data/
-data/intention/medical_intent_reward_sum.jsonl
->>>>>>> f4f5930dc6e1acc14ebde66594ffb55e43aec43f
-
-# 忽略根目录下的所有.sh文件
-/*.sh
+rlla_grpo_logs
+outputs
