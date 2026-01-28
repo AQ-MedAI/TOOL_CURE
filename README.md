@@ -1,6 +1,6 @@
 # TOOL-CURE: Tool Selection via Curriculum-Enhanced Reinforcement Learning
 
-[![Accepted Paper](https://img.shields.io/badge/Paper-WSDM%202026-blue)](https://wsdm-conference.org/2026/index.php/accepted-papers/)    [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](./LICENSE)
+[![Accepted Paper](https://img.shields.io/badge/Paper-WSDM%202026-blue)](https://wsdm-conference.org/2026/index.php/accepted-papers/)   
 
 * Accepted to [Proceedings of the 19th ACM International Conference on Web Search and Data Mining (WSDM 2026)](https://wsdm-conference.org/2026/index.php/accepted-papers/)
 
