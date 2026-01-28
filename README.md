@@ -1,7 +1,9 @@
 # TOOL-CURE: Tool Selection via Curriculum-Enhanced Reinforcement Learning
 
-[![Paper](https://img.shields.io/badge/Paper-WSDM%202026-blue)](https://arxiv.org/abs/XXXX.XXXXX)
+[![Accepted Paper](https://img.shields.io/badge/Paper-WSDM%202026-blue)](https://wsdm-conference.org/2026/index.php/accepted-papers/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
+
+* Accepted to [Proceedings of the 19th ACM International Conference on Web Search and Data Mining (WSDM 2026)](https://wsdm-conference.org/2026/index.php/accepted-papers/)
 
 **TOOL-CURE** is a training recipe for LLM-based tool-selection agents, built on top of the [verl](https://github.com/volcengine/verl) RL framework.It is designed for noisy, partially-correct, and dirty real-world data, and is based on two key ideas:
 
