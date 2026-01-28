@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Root directory of this repo
-ROOT_DIR="/path/to/WSDM-ToolCure/workspace/verl"
+ROOT_DIR="/path/to/WSDM-ToolCure/verl"
 cd "$ROOT_DIR"
 
 TRAIN_DATA_PATH="$ROOT_DIR/your_train_data_path.parquet"
@@ -12,6 +12,7 @@ CKPT_OUTPUT_DIR="$ROOT_DIR/your_ckpt_output_dir"
 REWARD_SUM_LOG_DIR="$ROOT_DIR/your_reward_summary_dir"
 REWARD_SUM_LOG_FILENAME="your_reward_summary_filename.jsonl"
 TRAIN_LOG_PATH="$ROOT_DIR/your_train_log_filename.log"
+TENSORBOARD_DIR="$ROOT_DIR/your_tensorboard_file_directory"
 
 PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
@@ -48,7 +49,7 @@ PYTHONUNBUFFERED=1 python3 -m verl.trainer.main_ppo \
     algorithm.kl_ctrl.kl_coef=0.001 \
     trainer.critic_warmup=0 \
     trainer.log_val_generations=5 \
-    'trainer.logger=[console]' \
+    trainer.logger=['console','tensorboard'] \
     trainer.val_before_train=False \
     trainer.default_hdfs_dir=null \
     trainer.n_gpus_per_node=1 \

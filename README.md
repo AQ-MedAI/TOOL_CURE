@@ -146,13 +146,12 @@ User: I want to know what new games are available on the Epic Games Store. Also,
 
 Loader reference: `verl/utils/dataset/rl_dataset.py::RLHFDataset` (default `data.prompt_key=prompt`).
 
-
 **This repo wraps the official quickstart into four scripts:**
 
 1. RL training – `step1_train.sh`
-3. Checkpoint merge – `step2_model_merger.sh`
-4. Inference – `step3_inference.sh`
-5. Evaluation – `step4_evaluate.py`
+2. Checkpoint merge – `step2_model_merger.sh`
+3. Inference – `step3_inference.sh`
+4. Evaluation – `step4_evaluate.py`
 
 You only need to edit a few placeholder paths in each script.
 
@@ -169,6 +168,7 @@ Edit the placeholders at the top of `step1_train.sh`:
 - `REWARD_SUM_LOG_DIR="$ROOT_DIR/your_reward_summary_dir"`
 - `REWARD_SUM_LOG_FILENAME="your_reward_summary_filename.jsonl"`
 - `TRAIN_LOG_PATH="$ROOT_DIR/your_train_log_filename.log"`
+- `TENSORBOARD_DIR="$ROOT_DIR/your_tensorboard_file_directory"`
 - `CKPT_OUTPUT_DIR="$ROOT_DIR/your_ckpt_output_dir"`
 
 Run:
