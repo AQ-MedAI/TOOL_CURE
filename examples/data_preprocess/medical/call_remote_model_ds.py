@@ -13,8 +13,8 @@ import time
 from openai import OpenAI
 
 client = OpenAI(
-    # api_key="kztXcDxH2eEft6z13nvhqibPSt6EOjUw",  # high_key 高保
-    api_key="YusLs8y7cQp85Afqpi2T7LzZjoddMppk", # default
+    # api_key="*****",  
+    api_key="*****",
     base_url="https://antchat.alipay.com/v1"
 )
 
