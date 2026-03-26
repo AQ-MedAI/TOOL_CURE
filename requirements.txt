@@ -241,7 +241,6 @@ filesplit==4.0.1
 nvidia-modelopt-core==0.31.0
 colorful==0.5.6
 diskcache==5.6.3
-gradio==3.38.0
 async-timeout==4.0.3
 conda-content-trust==0.2.0
 libmambapy==1.5.8
@@ -385,7 +384,6 @@ llama-index-embeddings-openai==0.3.1
 pynvml==12.0.0
 Pygments==2.18.0
 comm==0.2.2
-transformers==4.51.1
 aniso8601==10.0.1
 pexpect==4.9.0
 nbconvert==6.4.4
@@ -444,7 +442,6 @@ safetensors==0.4.5
 anthropic==0.40.0
 libro-server==0.1.7
 Markdown==3.8
-notebook==6.4.6
 xxhash==3.5.0
 zarr==2.18.3
 triton==3.2.0
