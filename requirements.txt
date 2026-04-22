@@ -437,7 +437,7 @@ aistudio-common==0.0.28.60
 aiohttp-cors==0.7.0
 nvidia-cusolver-cu12==11.6.1.9
 pyhocon==0.3.61
-safetensors==0.4.5
+safetensors==0.7.0
 anthropic==0.40.0
 libro-server==0.1.7
 Markdown==3.8
