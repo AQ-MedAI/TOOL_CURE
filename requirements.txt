@@ -37,7 +37,7 @@ click==8.1.7
 openai==1.86.0
 pydantic_core==2.27.1
 av==14.4.0
-llama-index-multi-modal-llms-openai==0.3.0
+llama-index-multi-modal-llms-openai==0.6.2
 blake3==1.0.5
 cuda-bindings==12.9.0
 narwhals==1.13.2
